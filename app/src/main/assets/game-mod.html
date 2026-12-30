@@ -792,48 +792,57 @@ window.addEventListener('unhandledrejection', function (e) {
   touch-action: manipulation; user-select: none;
 }
 #modBtn.pressed { background: rgba(255, 106, 26, 0.5); }
+/* 修改器面板：居中、放大（APK 中用音量键开/关） */
 #modPanel {
-  position: absolute; right: calc(10px + env(safe-area-inset-right, 0px)); top: 21%;
-  z-index: 48; width: min(252px, 78%); max-height: 88%; overflow-y: auto; pointer-events: auto;
-  background: rgba(9, 14, 21, 0.95); border: 1px solid rgba(255, 150, 70, 0.48);
-  border-radius: 14px; padding: 10px 11px; box-shadow: 0 18px 46px rgba(0, 0, 0, 0.62);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  position: absolute; left: 50%; top: 50%; right: auto;
+  transform: translate(-50%, -50%);
+  z-index: 55; width: min(620px, 92%); max-height: 90%; overflow-y: auto;
+  pointer-events: auto;
+  background: rgba(9, 14, 21, 0.96); border: 1px solid rgba(255, 150, 70, 0.55);
+  border-radius: 18px; padding: 14px 16px 12px; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
 }
 .mod-head {
   display: flex; justify-content: space-between; align-items: center;
-  font-size: 14px; letter-spacing: 1px; color: #ffe1c2; font-weight: 900; margin-bottom: 2px;
+  font-size: 18px; letter-spacing: 1px; color: #ffe1c2; font-weight: 900; margin-bottom: 3px;
 }
 .mod-head #modClose {
-  width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
-  border-radius: 8px; background: rgba(255, 255, 255, 0.08); color: #fff; font-size: 12px;
+  width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
+  border-radius: 10px; background: rgba(255, 255, 255, 0.08); color: #fff; font-size: 15px;
   cursor: pointer; pointer-events: auto;
 }
-.mod-tip { font-size: 10px; color: #8c9aab; margin-bottom: 8px; letter-spacing: 0.5px; }
+.mod-tip { font-size: 11.5px; color: #8c9aab; margin-bottom: 8px; letter-spacing: 0.5px; }
 .mod-row {
-  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
-  padding: 8px 8px; margin-bottom: 6px; border-radius: 10px;
-  background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  padding: 8px 10px; margin-bottom: 6px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.1);
   color: #dfe8f2; font: inherit; cursor: pointer; touch-action: manipulation;
 }
 .mod-row .mod-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.mod-row .mn { font-size: 12.5px; font-weight: 800; letter-spacing: 0.5px; color: #fff; }
-.mod-row .md { font-size: 10px; color: #8c9aab; line-height: 1.4; }
+.mod-row .mn { font-size: 15px; font-weight: 800; letter-spacing: 0.5px; color: #fff; }
+.mod-row .md { font-size: 11px; color: #8c9aab; line-height: 1.35; }
 .mod-sw {
-  position: relative; flex: none; width: 36px; height: 20px; border-radius: 12px;
-  background: rgba(255, 255, 255, 0.14); transition: background 0.15s;
+  position: relative; flex: none; width: 48px; height: 26px; border-radius: 16px;
+  background: rgba(255, 255, 255, 0.16); transition: background 0.15s;
 }
 .mod-sw::after {
-  content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px;
+  content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px;
   border-radius: 50%; background: #fff; transition: left 0.15s; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
 }
-.mod-row.on { border-color: rgba(255, 120, 40, 0.65); background: linear-gradient(120deg, rgba(255, 106, 26, 0.22), rgba(255, 106, 26, 0.05)); }
+.mod-row.on { border-color: rgba(255, 120, 40, 0.7); background: linear-gradient(120deg, rgba(255, 106, 26, 0.24), rgba(255, 106, 26, 0.06)); }
 .mod-row.on .mod-sw { background: #ff6a1a; }
-.mod-row.on .mod-sw::after { left: 18px; }
-body.compact .mod-row { padding: 6px 7px; margin-bottom: 5px; }
-body.compact .mod-row .md { display: none; }
-body.compact .mod-row .mn { font-size: 12px; }
-body.compact #modPanel { top: 11%; width: min(220px, 70%); padding: 8px 9px; }
-body.compact #modBtn { top: 42%; font-size: 11px; padding: 5px 8px; }
+.mod-row.on .mod-sw::after { left: 25px; }
+/* 小屏（横屏手机高度较矮）时适度压缩，仍保持居中放大 */
+body.compact #modPanel { width: min(560px, 92%); padding: 10px 13px 8px; top: 50%; }
+body.compact .mod-head { font-size: 15px; }
+body.compact .mod-head #modClose { width: 28px; height: 28px; font-size: 12px; }
+body.compact .mod-tip { font-size: 10px; margin-bottom: 5px; }
+body.compact .mod-row { padding: 5px 8px; margin-bottom: 4px; gap: 8px; }
+body.compact .mod-row .mn { font-size: 13px; }
+body.compact .mod-row .md { font-size: 9.5px; line-height: 1.25; }
+body.compact .mod-sw { width: 40px; height: 22px; }
+body.compact .mod-sw::after { width: 16px; height: 16px; left: 3px; top: 3px; }
+body.compact .mod-row.on .mod-sw::after { left: 21px; }
 
 </style>
 </head>
@@ -9151,7 +9160,7 @@ window.CF = window.CF || {};
         end = h.point.clone();
         const bot = h.object.userData.bot;
         if (bot) {
-          if (bot.team !== p.team) {
+          if (bot.team !== p.team || this.friendlyFire) {
             const part = h.object.userData.part;
             const mul = part === 'head' ? w.headMul : (part === 'limb' ? w.limbMul : 1);
             let dmg = w.dmg * mul;
@@ -9203,7 +9212,7 @@ window.CF = window.CF || {};
       const eye = new V3(p.pos.x, this.camera.position.y, p.pos.z);
       let best = null, bestD = 1e9;
       for (const b of this.bots) {
-        if (!b.alive || b.team === p.team) continue;
+        if (!b.alive || (b.team === p.team && !this.friendlyFire)) continue;
         const chest = new V3(b.pos.x, 1.15, b.pos.z);
         const v = chest.clone().sub(eye);
         const d = v.length();
@@ -9357,7 +9366,8 @@ window.CF = window.CF || {};
       const killerTeam = killer ? killer.team : (victim.team === 'gr' ? 'bl' : 'gr');
       const killerName = killer ? killer.name : '环境';
       const killerWeapon = weaponName || (killer && killer.weaponName) || '步枪';
-      this.score[killerTeam] = (this.score[killerTeam] || 0) + 1;
+      const sameTeam = !!(killer && killer.team === victim.team);
+      if (!sameTeam) this.score[killerTeam] = (this.score[killerTeam] || 0) + 1;
 
       const meKill = !!(killer && !killer.isBot);
       if (meKill) {
@@ -10107,7 +10117,7 @@ window.CF = window.CF || {};
  * ============================================================ */
 (function () {
   'use strict';
-  window.CF_MODS = { esp: false, lockHead: false, bulletTrack: false, globalMelee: false, fastJump: false, fly: false, infiniteAmmo: false };
+  window.CF_MODS = { esp: false, lockHead: false, bulletTrack: false, globalMelee: false, fastJump: false, fly: false, infiniteAmmo: false, friendlyFire: false };
 
   const MOD_DEFS = [
     { key: 'esp', name: '📡 天线绘制', desc: '屏幕顶部连线 + 敌人方框 / 血量 / 距离' },
@@ -10116,7 +10126,8 @@ window.CF = window.CF || {};
     { key: 'globalMelee', name: '🔪 近战全图', desc: '匕首攻击范围覆盖全图所有敌人' },
     { key: 'fastJump', name: '🚀 跳跃加速', desc: '空中移动大幅加速（保留跳高）' },
     { key: 'fly', name: '🕊️ 持续飞天', desc: '悬停空中：持续被重力下压又被拉回（空格升 / 蹲降）' },
-    { key: 'infiniteAmmo', name: '🔫 无限子弹', desc: '子弹不消耗、无需换弹，弹匣与备弹始终满' }
+    { key: 'infiniteAmmo', name: '🔫 无限子弹', desc: '子弹不消耗、无需换弹，弹匣与备弹始终满' },
+    { key: 'friendlyFire', name: '🤝 攻击队友', desc: '可伤害/击杀队友；天线绘制、锁头、子弹追踪、近战全图同步包含队友' }
   ];
   const MODS = window.CF_MODS;
 
@@ -10161,7 +10172,7 @@ window.CF = window.CF || {};
     if (!p || !p.alive) return null;
     let best = null, bd = 1e9;
     for (const b of game.bots) {
-      if (!b.alive || b.team === p.team) continue;
+      if (!b.alive || (b.team === p.team && !MODS.friendlyFire)) continue;
       const d = Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z);
       if (d < bd) { bd = d; best = b; }
     }
@@ -10198,6 +10209,16 @@ window.CF = window.CF || {};
       '<div class="mod-tip">点击开关即时生效 · 仅本地单机娱乐</div><div id="modList"></div>';
     app.appendChild(panel);
     const list = panel.querySelector('#modList');
+    // 原生音量键开关接口（APK 的 MainActivity 通过 evaluateJavascript 调用）
+    window.CF_MOD_TOGGLE = function () {
+      if (!window.CF_GAME) return false;
+      const st = window.CF_GAME.state;
+      if (st === 'menu' || st === 'end' || st === 'loading') return false;
+      const open = panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !open);
+      return open;
+    };
+    window.CF_MOD_SET_OPEN = function (open) { panel.classList.toggle('hidden', !open); };
     const rowEls = {};
     for (const d of MOD_DEFS) {
       const row = document.createElement('button');
@@ -10212,6 +10233,7 @@ window.CF = window.CF || {};
       for (const d of MOD_DEFS) rowEls[d.key].classList.toggle('on', !!MODS[d.key]);
       game.jumpBoost = MODS.fastJump ? 1.9 : 1;
       game.airSpeedMul = MODS.fastJump ? 2.7 : 1;
+      game.friendlyFire = !!MODS.friendlyFire;
     }
     syncRows();
     bindPress(btn, function () {
@@ -10262,7 +10284,7 @@ window.CF = window.CF || {};
       if (w.kind === 'melee') return;
       const first = hits && hits[0];
       if (first && first.object && first.object.userData && first.object.userData.bot) {
-        if (first.object.userData.bot.team !== game.player.team) return; // 已经打中敌人
+        if (first.object.userData.bot.team !== game.player.team || MODS.friendlyFire) return; // 已经打中目标（敌人或已允许的队友）
       }
       const tgt = pickTarget(game);
       if (!tgt) return;
@@ -10304,7 +10326,7 @@ window.CF = window.CF || {};
       game.sfx.shot('knife', 0.9);
       const eyePos = new THREE.Vector3(p.pos.x, game.camera.position.y, p.pos.z);
       for (const b of game.bots) {
-        if (!b.alive || b.team === p.team) continue;
+        if (!b.alive || (b.team === p.team && !MODS.friendlyFire)) continue;
         if (game.state !== 'playing') break;
         const pos = new THREE.Vector3(b.pos.x, 1.15, b.pos.z);
         const died = b.damage(w.dmg, p, false, w.name, game);
@@ -10349,7 +10371,7 @@ window.CF = window.CF || {};
       requestAnimationFrame(drawEsp);
       if (!window.CF_GAME) return;
       const g = window.CF_GAME;
-      const show = g.state === 'playing' || g.state === 'paused';
+      const show = (g.state === 'playing' || g.state === 'paused') && !window.CF_HAS_VOLUME_KEYS;
       btn.style.display = show ? '' : 'none';
       if (g.state === 'menu' || g.state === 'end' || g.state === 'loading') panel.classList.add('hidden');
       const sw = g.stageW || 0, sh = g.stageH || 0;
@@ -10363,7 +10385,10 @@ window.CF = window.CF || {};
       cam.updateMatrixWorld();
       const inv = cam.matrixWorldInverse;
       for (const b of g.bots) {
-        if (!b.alive || b.team === p.team) continue;
+        if (!b.alive || (b.team === p.team && !MODS.friendlyFire)) continue;
+        const ally = b.team === p.team;
+        const lineColor = ally ? 'rgba(90,170,255,0.95)' : 'rgba(255,70,60,0.9)';
+        const boxColor = ally ? 'rgba(100,180,255,0.95)' : 'rgba(255,80,70,0.95)';
         vHead.set(b.pos.x, 1.86, b.pos.z);
         vFeet.set(b.pos.x, 0, b.pos.z);
         vTmp.copy(vHead).applyMatrix4(inv);
@@ -10378,15 +10403,15 @@ window.CF = window.CF || {};
         const boxW = boxH * 0.48;
         const left = hx - boxW / 2;
         // 天线：顶部中央 -> 敌人头顶
-        espCtx.strokeStyle = 'rgba(255, 70, 60, 0.9)';
-        espCtx.lineWidth = 1.5;
+        espCtx.strokeStyle = lineColor;
+        espCtx.lineWidth = 1.6;
         espCtx.beginPath();
         espCtx.moveTo(sw / 2, 0);
         espCtx.lineTo(hx, top);
         espCtx.stroke();
         // 方框
-        espCtx.strokeStyle = 'rgba(255, 80, 70, 0.95)';
-        espCtx.lineWidth = 1.6;
+        espCtx.strokeStyle = boxColor;
+        espCtx.lineWidth = 1.8;
         espCtx.strokeRect(left, top, boxW, boxH);
         // 血条
         const pct = Math.max(0, Math.min(1, b.hp / b.maxHp));
@@ -10399,10 +10424,10 @@ window.CF = window.CF || {};
         espCtx.font = 'bold 12px "PingFang SC","Microsoft YaHei",sans-serif';
         espCtx.textAlign = 'center';
         espCtx.textBaseline = 'alphabetic';
-        const label = b.name + ' · ' + d.toFixed(0) + 'm';
+        const label = (ally ? '队友 ' : '') + b.name + ' · ' + d.toFixed(0) + 'm';
         espCtx.fillStyle = 'rgba(0, 0, 0, 0.75)';
         espCtx.fillText(label, hx + 1, top - 5);
-        espCtx.fillStyle = '#ffe3e0';
+        espCtx.fillStyle = ally ? '#cfe6ff' : '#ffe3e0';
         espCtx.fillText(label, hx, top - 6);
       }
     }
