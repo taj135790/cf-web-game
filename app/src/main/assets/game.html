@@ -9471,23 +9471,41 @@ window.CF = window.CF || {};
         try {
           CF.UI.el.btnGyro.click(); // 开启陀螺仪
           log.push('gyroOn=' + CF.UI.settings.gyro);
-          const fire = (beta, gamma) => {
+          const firePose = (q) => {
+            // 四元数 -> ZXY 欧拉角 (alpha, beta, gamma)
+            const eu = new THREE.Euler().setFromQuaternion(q, 'ZXY');
+            const alpha = eu.z * 180 / Math.PI, beta = eu.x * 180 / Math.PI, gamma = eu.y * 180 / Math.PI;
             let ev;
-            try { ev = new DeviceOrientationEvent('deviceorientation', { beta: beta, gamma: gamma, alpha: 0 }); }
-            catch (e) { ev = new Event('deviceorientation'); Object.defineProperty(ev, 'beta', { value: beta }); Object.defineProperty(ev, 'gamma', { value: gamma }); }
+            try { ev = new DeviceOrientationEvent('deviceorientation', { alpha: alpha, beta: beta, gamma: gamma }); }
+            catch (e) {
+              ev = new Event('deviceorientation');
+              Object.defineProperty(ev, 'alpha', { value: alpha });
+              Object.defineProperty(ev, 'beta', { value: beta });
+              Object.defineProperty(ev, 'gamma', { value: gamma });
+            }
             window.dispatchEvent(ev);
           };
-          fire(10, 0); // 建立基准
+          // 基准姿态：横屏握持，手机背面朝向正前方
+          const qBase = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, Math.PI / 2, 'ZXY'));
+          firePose(qBase);
           const y0 = p.yaw, p0 = p.pitch;
-          fire(15, 0); // 横屏+rotated: beta +5 => yaw +
-          log.push('yawD=' + (p.yaw - y0).toFixed(3));
-          const y1 = p.yaw, p1 = p.pitch;
-          fire(15, 10); // gamma +10 => pitch -
-          log.push('pitchD=' + (p.pitch - p1).toFixed(3) + ' yawD2=' + (p.yaw - y1).toFixed(3));
-          // 反转
+          // 向左转 10°（绕世界 Z 轴）
+          const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 10 * Math.PI / 180).multiply(qBase);
+          firePose(qYaw);
+          const yawD = p.yaw - y0;
+          log.push('yaw10=' + yawD.toFixed(3));
+          // 抬头 10°（绕世界东轴 X 轴）
+          const qPitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 10 * Math.PI / 180).multiply(qBase);
+          const y1 = p.yaw;
+          firePose(qPitch);
+          log.push('pitch10=' + (p.pitch - p0).toFixed(3) + ' yaw2=' + (p.yaw - y1).toFixed(3));
+          // 反转方向
           g.toggleGyroInvert();
-          fire(15, 10); fire(20, 10);
-          log.push('invYawD=' + (p.yaw - y1).toFixed(3));
+          const qYaw2 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 15 * Math.PI / 180).multiply(qBase);
+          firePose(qPitch); // 回到基准朝向
+          const y2 = p.yaw;
+          firePose(qYaw2);
+          log.push('invYaw5=' + (p.yaw - y2).toFixed(3));
           g.toggleGyroInvert();
           g.toggleGyro();
           log.push('gyroOff=' + !CF.UI.settings.gyro);
@@ -9652,27 +9670,50 @@ window.CF = window.CF || {};
       const st = CF.UI.settings;
       if (!st.gyro || this.state !== 'playing' || !this.player.alive) { this.gyroLast = null; return; }
       if (typeof e.beta !== 'number' || typeof e.gamma !== 'number') return;
-      if (this.gyroLast === null) { this.gyroLast = { b: e.beta, g: e.gamma }; return; }
-      let db = e.beta - this.gyroLast.b;
-      let dg = e.gamma - this.gyroLast.g;
-      this.gyroLast = { b: e.beta, g: e.gamma };
-      if (db > 180) db -= 360; else if (db < -180) db += 360;
-      if (dg > 180) dg -= 360; else if (dg < -180) dg += 360;
-      // 忽略传感器跳变 / 抖动
-      if (Math.abs(db) > 30 || Math.abs(dg) > 30) return;
-      if (Math.abs(db) < 0.015 && Math.abs(dg) < 0.015) return;
-      const ang = this.gyroAngle();
-      let yawDeg, pitchDeg;
-      if (ang === 90) { yawDeg = db; pitchDeg = -dg; }       // 左横屏（顶部朝左）
-      else if (ang === 270) { yawDeg = -db; pitchDeg = dg; } // 右横屏（顶部朝右）
-      else if (ang === 180) { yawDeg = -dg; pitchDeg = -db; }
-      else { yawDeg = dg; pitchDeg = db; }                   // 竖屏
-      if (st.gyroInvert) { yawDeg = -yawDeg; pitchDeg = -pitchDeg; }
-      let k = (Math.PI / 180) * (0.55 + 0.65 * st.sensitivity);
       const p = this.player;
+      let yaw, pitch;
+      if (typeof e.alpha === 'number') {
+        // 用完整姿态四元数计算手机背面(视线方向)在真实世界中的朝向，
+        // 不再用 beta/gamma 直接映射，彻底避开横握时的万向节死角（左右不动的问题）
+        if (!this.gyroEuler) {
+          this.gyroEuler = new THREE.Euler(0, 0, 0, 'ZXY');
+          this.gyroQ = new THREE.Quaternion();
+          this.gyroV = new THREE.Vector3();
+        }
+        const D = Math.PI / 180;
+        // DeviceOrientation 规范：内旋 Z(alpha) - X(beta) - Y(gamma) => THREE 的 'ZXY'
+        this.gyroEuler.set(e.beta * D, e.gamma * D, e.alpha * D, 'ZXY');
+        this.gyroQ.setFromEuler(this.gyroEuler);
+        // 玩家视线看向手机背面，即设备 -Z 方向
+        this.gyroV.set(0, 0, -1).applyQuaternion(this.gyroQ);
+        // 世界坐标系 x=东 y=北 z=上；yaw 左转为正，pitch 抬头为正
+        yaw = Math.atan2(-this.gyroV.x, this.gyroV.y);
+        pitch = Math.asin(Math.max(-1, Math.min(1, this.gyroV.z)));
+      } else {
+        // 某些环境不提供 alpha 时的降级方案：按屏幕方向映射 beta / gamma
+        const ang = this.gyroAngle();
+        let yawDeg, pitchDeg;
+        if (ang === 90) { yawDeg = e.beta; pitchDeg = -e.gamma; }
+        else if (ang === 270) { yawDeg = -e.beta; pitchDeg = e.gamma; }
+        else if (ang === 180) { yawDeg = -e.gamma; pitchDeg = -e.beta; }
+        else { yawDeg = e.gamma; pitchDeg = e.beta; }
+        yaw = yawDeg * Math.PI / 180;
+        pitch = pitchDeg * Math.PI / 180;
+      }
+      if (this.gyroLast === null) { this.gyroLast = { yaw: yaw, pitch: pitch }; return; }
+      let dyaw = yaw - this.gyroLast.yaw;
+      let dpitch = pitch - this.gyroLast.pitch;
+      this.gyroLast = { yaw: yaw, pitch: pitch };
+      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      // 过滤传感器跳变 / 停顿抖动
+      if (Math.abs(dyaw) > 0.8 || Math.abs(dpitch) > 0.8) return;
+      if (Math.abs(dyaw) < 0.0004 && Math.abs(dpitch) < 0.0004) return;
+      if (st.gyroInvert) { dyaw = -dyaw; dpitch = -dpitch; }
+      let k = 0.55 + 0.65 * st.sensitivity;
       if (p.scoped) k *= 0.4;
-      p.yaw += yawDeg * k;
-      p.pitch = clamp(p.pitch + pitchDeg * k, -1.45, 1.45);
+      p.yaw += dyaw * k;
+      p.pitch = clamp(p.pitch + dpitch * k, -1.45, 1.45);
     }
 
     bindHold(btn, onDown, onUp) {
