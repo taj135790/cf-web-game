@@ -9089,7 +9089,7 @@ window.CF = window.CF || {};
         end = h.point.clone();
         const bot = h.object.userData.bot;
         if (bot) {
-          if (bot.team !== p.team) {
+          if (bot.team !== p.team || this.friendlyFire) {
             const part = h.object.userData.part;
             const mul = part === 'head' ? w.headMul : (part === 'limb' ? w.limbMul : 1);
             let dmg = w.dmg * mul;
@@ -9141,7 +9141,7 @@ window.CF = window.CF || {};
       const eye = new V3(p.pos.x, this.camera.position.y, p.pos.z);
       let best = null, bestD = 1e9;
       for (const b of this.bots) {
-        if (!b.alive || b.team === p.team) continue;
+        if (!b.alive || (b.team === p.team && !this.friendlyFire)) continue;
         const chest = new V3(b.pos.x, 1.15, b.pos.z);
         const v = chest.clone().sub(eye);
         const d = v.length();
@@ -9295,7 +9295,8 @@ window.CF = window.CF || {};
       const killerTeam = killer ? killer.team : (victim.team === 'gr' ? 'bl' : 'gr');
       const killerName = killer ? killer.name : '环境';
       const killerWeapon = weaponName || (killer && killer.weaponName) || '步枪';
-      this.score[killerTeam] = (this.score[killerTeam] || 0) + 1;
+      const sameTeam = !!(killer && killer.team === victim.team);
+      if (!sameTeam) this.score[killerTeam] = (this.score[killerTeam] || 0) + 1;
 
       const meKill = !!(killer && !killer.isBot);
       if (meKill) {
