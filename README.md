@@ -9,7 +9,7 @@
 ## 📱 APK（安卓离线安装包）
 - 文件：**`穿越火线.apk`**（约 520 KB，与网页放在同一目录；也可从 GitHub Release 下载）
 - GitHub 仓库：https://github.com/taj135790/cf-web-game
-- 直接下载 APK：https://github.com/taj135790/cf-web-game/releases/download/v1.0.0/CFWebGame-v1.0.0.apk
+- 直接下载 APK：https://github.com/taj135790/cf-web-game/releases/download/v1.0.0/CFWebGame-v1.0.1.apk
 - 安装：点开 APK → 允许「安装未知来源应用」即可；启动后可选「原版游戏」或「修改器版」
 - 特性：WebView 离线封装（无网络请求）、强制横屏、全屏沉浸式、隐藏状态栏/导航栏、屏幕常亮；支持陀螺仪、自定义按键布局、触屏多指操作
 - APK 内已内置最新版原版与修改器版（与同目录两个单文件 HTML 内容一致）
@@ -19,7 +19,7 @@
 - 灵敏度跟随大厅 / 暂停里的「灵敏度」设置；开镜（AWM）时自动降低
 - 暂停菜单中可切换「**反转方向**」（不同机型横握左右方向可能相反）
 - 首次在 iOS Safari 开启会请求方向传感器权限；Android WebView / Chrome 无需权限
-- 陀螺仪采用相对增量计算，开启或暂停后会自动重新取基准，不会跳视角
+- 陀螺仪采用完整姿态四元数计算视线方向（不是直接用 beta/gamma 映射），横握时左右转动灵敏准确，不会出现“左右不动”的死角问题；开启或暂停后会自动重新取基准，不会跳视角
 
 ## 🎮 如何开始
 
