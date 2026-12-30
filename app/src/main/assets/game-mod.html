@@ -10107,7 +10107,7 @@ window.CF = window.CF || {};
  * ============================================================ */
 (function () {
   'use strict';
-  window.CF_MODS = { esp: false, lockHead: false, bulletTrack: false, globalMelee: false, fastJump: false, fly: false };
+  window.CF_MODS = { esp: false, lockHead: false, bulletTrack: false, globalMelee: false, fastJump: false, fly: false, infiniteAmmo: false };
 
   const MOD_DEFS = [
     { key: 'esp', name: '📡 天线绘制', desc: '屏幕顶部连线 + 敌人方框 / 血量 / 距离' },
@@ -10115,7 +10115,8 @@ window.CF = window.CF || {};
     { key: 'bulletTrack', name: '💫 子弹追踪', desc: '子弹自动修正追向最近敌人（被墙挡住则不会命中）' },
     { key: 'globalMelee', name: '🔪 近战全图', desc: '匕首攻击范围覆盖全图所有敌人' },
     { key: 'fastJump', name: '🚀 跳跃加速', desc: '空中移动大幅加速（保留跳高）' },
-    { key: 'fly', name: '🕊️ 持续飞天', desc: '悬停空中：持续被重力下压又被拉回（空格升 / 蹲降）' }
+    { key: 'fly', name: '🕊️ 持续飞天', desc: '悬停空中：持续被重力下压又被拉回（空格升 / 蹲降）' },
+    { key: 'infiniteAmmo', name: '🔫 无限子弹', desc: '子弹不消耗、无需换弹，弹匣与备弹始终满' }
   ];
   const MODS = window.CF_MODS;
 
@@ -10227,13 +10228,32 @@ window.CF = window.CF || {};
     }
 
     /* ---------- 开火锁头：包裹 tryFire ---------- */
+    function refillAmmo(g) {
+      const p = g.player;
+      if (!p || !p.ammo) return;
+      for (const key of Object.values(p.slots || {})) {
+        const w = CF.WEAPONS[key];
+        const a = p.ammo[key];
+        if (w && a && w.kind !== 'melee') { a.mag = w.mag; a.res = Math.max(a.res, w.reserve); }
+      }
+      if (p.reloading) { p.reloading = false; p.reloadEnd = 0; }
+    }
     const origTryFire = game.tryFire.bind(game);
     game.tryFire = function () {
+      const p = game.player, w = game.weapon();
+      if (MODS.infiniteAmmo) {
+        refillAmmo(game);
+        if (w.kind !== 'melee' && p.ammo[w.key]) { p.ammo[w.key].mag = w.mag; p.ammo[w.key].res = w.reserve; }
+      }
       if (MODS.lockHead && game.state === 'playing' && game.player.alive) {
         const t = pickTarget(game);
         if (t) aimAtHead(game, t);
       }
-      return origTryFire();
+      const r = origTryFire();
+      if (MODS.infiniteAmmo && w.kind !== 'melee' && p.ammo[w.key]) {
+        p.ammo[w.key].mag = w.mag; p.ammo[w.key].res = w.reserve;
+      }
+      return r;
     };
 
     /* ---------- 子弹追踪：开火结算后的追踪补伤 ---------- */
@@ -10297,6 +10317,7 @@ window.CF = window.CF || {};
 
     /* ---------- 持续飞天：玩家物理更新钩子 ---------- */
     game.playerUpdateHook = function (g, dt) {
+      if (MODS.infiniteAmmo) refillAmmo(g);
       if (!MODS.fly) return;
       const p = g.player;
       if (!p.alive) return;
