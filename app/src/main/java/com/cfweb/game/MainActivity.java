@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.WebChromeClient;
@@ -15,6 +16,7 @@ import android.webkit.WebViewClient;
 
 public class MainActivity extends Activity {
     private WebView web;
+    private boolean modActive = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -55,6 +57,14 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return false;
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                modActive = url != null && url.contains("game-mod.html");
+                // 告诉网页：当前在 APK 环境中，音量键可开关修改器
+                view.evaluateJavascript("window.CF_HAS_VOLUME_KEYS = true;", null);
+            }
         });
 
         setContentView(web);
@@ -77,6 +87,19 @@ public class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) hideSystemUi();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int code = event.getKeyCode();
+        if (modActive && (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            // 修改器页面：拦截音量键，用来打开 / 关闭修改器面板
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0 && web != null) {
+                web.evaluateJavascript("window.CF_MOD_TOGGLE && window.CF_MOD_TOGGLE()", null);
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     @Override
