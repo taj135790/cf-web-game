@@ -761,6 +761,10 @@ body.layout-edit #crosshair { display: none; }
   background: radial-gradient(ellipse at center, transparent 56%, rgba(0, 0, 0, 0.3) 100%);
 }
 
+/* 外挂局：比分条高亮提示 */
+#scorebar.cheat-mode { border-color: rgba(255, 90, 70, 0.7); box-shadow: 0 0 18px rgba(255, 60, 40, 0.38), 0 8px 24px rgba(0, 0, 0, 0.4); }
+#scorebar.cheat-mode .target-txt { color: #ff6a5a; font-weight: 800; letter-spacing: 0.5px; }
+
 </style>
 <script>
 window.__errs = [];
@@ -5482,9 +5486,9 @@ CF.DIFFICULTY = {
     fireRate: 0.125, pause: [0.65, 1.15], speed: 3.7, hp: 100, jump: [1.2, 2.4]
   },
   hacker: {
-    key: 'hacker', label: '外挂', desc: '对面也开挂：锁头 / 追踪 / 无限子弹 / 跳跃加速（无飞天、无攻击队友）',
-    aimErr: 0.002, reaction: 0.24, dmg: [5, 8], burst: [2, 3],
-    fireRate: 0.19, pause: [1.0, 1.55], speed: 4.2, hp: 100, cheat: true, jump: [0.35, 0.85]
+    key: 'hacker', label: '外挂', desc: '敌方 AI 锁头/追踪/无限子弹/跳跃加速（无飞天/攻击队友）',
+    aimErr: 0.002, reaction: 0.2, dmg: [8, 12], burst: [3, 4],
+    fireRate: 0.15, pause: [0.6, 1.0], speed: 4.2, hp: 100, cheat: true, jump: [0.35, 0.85]
   }
 };
 
@@ -6937,7 +6941,7 @@ CF.UI = {
       'loading', 'menu', 'hud', 'touchUI', 'pause', 'endScreen', 'rotateHint',
       'btnStart', 'weaponCards', 'diffPills', 'diffDesc', 'sensRange', 'sensVal',
       'controlSelect', 'qualitySelect', 'btnSound', 'mapSelect', 'sbTitle',
-      'radar', 'radarLabel', 'scoreGr', 'scoreBl', 'timer', 'killfeed', 'streak', 'crosshair', 'hitmarker',
+      'radar', 'radarLabel', 'scorebar', 'scoreGr', 'scoreBl', 'timer', 'killfeed', 'streak', 'crosshair', 'hitmarker',
       'vignette', 'lowhp', 'dmgDirs', 'spawnShield', 'hpPanel', 'hpFill', 'hpNum',
       'ammoPanel', 'weaponName', 'ammoMag', 'ammoRes', 'weaponSlots', 'slot1', 'reloadTip', 'reloadFill',
       'desktopHint', 'clickLock', 'deathOverlay', 'killerName', 'deathWeapon', 'respawnTimer',
@@ -7389,6 +7393,11 @@ CF.UI = {
       if (v <= 0) document.body.classList.remove('lowhp');
     });
 
+    set('cheatMode', !!s.cheatMode, v => {
+      const txt = this.el.scorebar.querySelector('.target-txt');
+      if (txt) txt.textContent = v ? '外挂局 · 目标 50' : '目标 50';
+      this.el.scorebar.classList.toggle('cheat-mode', v);
+    });
     set('weaponName', s.weaponName, v => { this.el.weaponName.textContent = v; });
     set('ammo', s.ammo, v => {
       this.el.ammoMag.textContent = v;
@@ -7883,7 +7892,7 @@ window.CF = window.CF || {};
       this.sfx = team === 'bl' ? 'ak' : 'm4';
       this.teamDef = CF.TEAMS[team];
       this.diff = CF.DIFFICULTY[game.diffKey] || CF.DIFFICULTY.veteran;
-      this.cheat = !!this.diff.cheat;
+      this._applyDiff(this.diff);
 
       this.pos = { x: 0, z: 0 };
       this.yaw = 0;
@@ -7963,6 +7972,7 @@ window.CF = window.CF || {};
       addPart(B(0.05, 0.05, 0.32), C.gear, 0.24, 1.1, -0.96);
 
       const bodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.18 });
+      if (this.cheat) bodyMat.emissive.setHex(0x3a0808); // 外挂敌人：身体泛红光，方便识别
       this.bodyMat = bodyMat;
       const bodyMesh = mergeParts(parts, bodyMat);
       bodyMesh.castShadow = high;
@@ -8021,15 +8031,30 @@ window.CF = window.CF || {};
       g.add(makeNameSprite(this.name, this.teamDef.css));
     }
 
-    /* 在指定位置复活 */
-    spawnAt(x, z) {
+    /* 应用难度：外挂难度只给敌方（潜伏者），己方 AI 队友保持正常强度 */
+    _applyDiff(diff) {
+      if (!diff) diff = CF.DIFFICULTY.veteran;
+      if (diff.cheat && this.team !== 'bl') {
+        this.diff = Object.assign({}, diff, {
+          cheat: false, aimErr: 0.042, reaction: 0.42, dmg: [9, 14], burst: [2, 4],
+          fireRate: 0.145, pause: [0.8, 1.4], speed: 3.4, hp: 100, jump: [1.5, 3.0]
+        });
+      } else {
+        this.diff = diff;
+      }
       this.cheat = !!this.diff.cheat;
       this.speed = this.diff.speed;
+      this.maxHp = this.diff.hp;
+    }
+
+    /* 在指定位置复活 */
+    spawnAt(x, z) {
+      this._applyDiff(this.diff);
       this.pos.x = x; this.pos.z = z;
       this.yaw = this.team === 'gr' ? Math.PI / 2 : -Math.PI / 2;
       this.hp = this.maxHp = this.diff.hp;
       this.flash = 0;
-      if (this.bodyMat) this.bodyMat.emissive.setHex(0x000000);
+      if (this.bodyMat) this.bodyMat.emissive.setHex(this.cheat ? 0x3a0808 : 0x000000);
       this.alive = true;
       this.group.visible = true;
       this.spawnProtect = 1.2;
@@ -8114,7 +8139,7 @@ window.CF = window.CF || {};
       if (this.spawnProtect > 0) this.spawnProtect -= dt;
       if (this.flash > 0) {
         this.flash -= dt;
-        if (this.flash <= 0 && this.bodyMat) this.bodyMat.emissive.setHex(0x000000);
+        if (this.flash <= 0 && this.bodyMat) this.bodyMat.emissive.setHex(this.cheat ? 0x3a0808 : 0x000000);
       }
       if (this.reaction > 0) this.reaction -= dt;
       if (this.fireTimer > 0) this.fireTimer -= dt;
@@ -8416,7 +8441,7 @@ window.CF = window.CF || {};
         this.pos.z + fwdZ * 0.55 + rightZ * 0.24
       );
       game.effects.flash(muzzle, 0.45);
-      game.effects.tracer(muzzle, endpoint, this.team === 'bl' ? 0xffb066 : 0x9ecbff);
+      game.effects.tracer(muzzle, endpoint, this.cheat ? 0xff2d6a : (this.team === 'bl' ? 0xffb066 : 0x9ecbff));
       const vol = Math.max(0.05, Math.min(0.32, 0.32 - dist / 90));
       game.sfx.shot(this.sfx, vol);
     }
@@ -8732,9 +8757,7 @@ window.CF = window.CF || {};
         this.botsCreated = true;
       }
       for (const b of this.bots) {
-        b.diff = CF.DIFFICULTY[this.diffKey] || CF.DIFFICULTY.veteran;
-        b.cheat = !!b.diff.cheat;
-        b.speed = b.diff.speed;
+        b._applyDiff(CF.DIFFICULTY[this.diffKey] || CF.DIFFICULTY.veteran);
         b.kills = 0; b.deaths = 0; b.headshots = 0; b.lastFire = -99;
         b.alive = false; b.group.visible = false; b.respawnTimer = 0; b.target = null;
         const sp = this.pickSpawn(b.team, b);
@@ -8800,7 +8823,7 @@ window.CF = window.CF || {};
       const mapTitle = this.world.map.title;
       const diffInfo = CF.DIFFICULTY[this.diffKey];
       if (diffInfo && diffInfo.cheat) {
-        CF.UI.notice('⚠️ 外挂模式：对手锁头 / 追踪 / 无限子弹 / 跳跃加速（无飞天、无攻击队友）', 3200);
+        CF.UI.notice('⚠️ 外挂模式：敌方 AI 锁头 / 子弹追踪 / 无限子弹 / 跳跃加速（己方队友正常，无飞天、无攻击队友）', 3400);
       } else {
         CF.UI.notice(this.rotated ? '📱 请横握手机游玩 · ' + mapTitle + ' · 先达 50 击杀获胜' : '团队竞技 · ' + mapTitle + ' — 先达 50 击杀获胜', 2600);
       }
@@ -8983,6 +9006,7 @@ window.CF = window.CF || {};
             'cam=' + this.camera.position.x.toFixed(1) + ',' + this.camera.position.y.toFixed(1) + ',' + this.camera.position.z.toFixed(1) + ' rot=' + this.camera.rotation.x.toFixed(2) + ',' + this.camera.rotation.y.toFixed(2) + ',' + this.camera.rotation.z.toFixed(2) + ' fov=' + this.camera.fov.toFixed(1) + ' weapon=' + this.player.weaponKey + ' slot=' + this.player.slot + ' scoped=' + this.player.scoped + ' reload=' + this.player.reloading + ' sb=' + this.scoreboardOpen,
             'drawcalls=' + info.render.calls + ' tris=' + info.render.triangles + ' glLost=' + gl.isContextLost(),
             'bots=' + this.bots.length + ' alive=' + this.bots.filter(b => b.alive).length + ' gr=' + this.score.gr + ' bl=' + this.score.bl + ' hp=' + this.player.hp + ' botJumps=' + (this.botJumpCount || 0) + ' maxJumpY=' + Math.max.apply(null, [0].concat(this.bots.map(b => b.jumpY || 0))).toFixed(2),
+            'diffKey=' + this.diffKey + ' diffUI=' + (CF.UI.settings.difficulty) + ' blDiff=' + (function(){ const bb = this.bots.filter(x => x.team === 'bl')[0]; return bb ? bb.diff.key + '/cheat=' + bb.cheat + '/dmg=' + bb.diff.dmg.join('-') : '-'; }).call(this) + ' grDiff=' + (function(){ const gb = this.bots.filter(x => x.team === 'gr')[0]; return gb ? gb.diff.key + '/cheat=' + gb.cheat : '-'; }).call(this),
             'px_center=' + this.dbgPx + ' px_lo=' + this.dbgPx2,
             'topEl=' + (function(){ const el = document.elementFromPoint(window.innerWidth/2, window.innerHeight/2); return el ? (el.id || el.tagName) + '.' + (el.className || '') : 'none'; })(),
             (this.state === 'menu' ? 'menuH=' + (function(){const m=document.getElementById('menu'); const inner=m.querySelector('.menu-inner'); return m ? (m.scrollHeight + '/' + m.clientHeight + ' inner=' + Math.round(inner.getBoundingClientRect().height)) : '-';})() : ''),
@@ -9221,7 +9245,8 @@ window.CF = window.CF || {};
         lockHint: !this.touchMode && !this.pointerLocked && !this.lockWarned && this.state === 'playing',
         dead: !p.alive,
         respawn: Math.max(0, p.respawnTimer),
-        crosshairGap: this.crosshairGap()
+        crosshairGap: this.crosshairGap(),
+        cheatMode: !!(CF.DIFFICULTY[this.diffKey] && CF.DIFFICULTY[this.diffKey].cheat)
       });
     }
 
