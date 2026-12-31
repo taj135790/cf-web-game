@@ -5398,22 +5398,22 @@ CF.DIFFICULTY = {
   rookie: {
     key: 'rookie', label: '新兵', desc: '适合熟悉操作',
     aimErr: 0.08, reaction: 0.8, dmg: [6, 10], burst: [2, 3],
-    fireRate: 0.18, pause: [1.1, 1.9], speed: 2.9, hp: 100
+    fireRate: 0.18, pause: [1.1, 1.9], speed: 2.9, hp: 100, jump: [3.2, 5.2]
   },
   veteran: {
     key: 'veteran', label: '老兵', desc: '势均力敌的对手',
     aimErr: 0.055, reaction: 0.5, dmg: [9, 14], burst: [2, 4],
-    fireRate: 0.15, pause: [0.9, 1.6], speed: 3.3, hp: 100
+    fireRate: 0.15, pause: [0.9, 1.6], speed: 3.3, hp: 100, jump: [2.0, 3.6]
   },
   elite: {
     key: 'elite', label: '枪王', desc: '枪法精准，善用掩体',
     aimErr: 0.034, reaction: 0.3, dmg: [12, 18], burst: [3, 4],
-    fireRate: 0.125, pause: [0.65, 1.15], speed: 3.7, hp: 100
+    fireRate: 0.125, pause: [0.65, 1.15], speed: 3.7, hp: 100, jump: [1.2, 2.4]
   },
   hacker: {
     key: 'hacker', label: '外挂', desc: '对面也开挂：锁头 / 追踪 / 无限子弹 / 跳跃加速（无飞天、无攻击队友）',
     aimErr: 0.002, reaction: 0.24, dmg: [5, 8], burst: [2, 3],
-    fireRate: 0.19, pause: [1.0, 1.55], speed: 4.2, hp: 100, cheat: true
+    fireRate: 0.19, pause: [1.0, 1.55], speed: 4.2, hp: 100, cheat: true, jump: [0.35, 0.85]
   }
 };
 
@@ -7842,6 +7842,10 @@ window.CF = window.CF || {};
       this.animPhase = 0;
       this.respawnTimer = 0;
       this.speed = this.diff.speed;
+      this.jumpY = 0;
+      this.vy = 0;
+      this.onGround = true;
+      this.jumpTimer = 0.6 + Math.random() * 2.0;
       this.hitboxes = [];
 
       this._buildModel();
@@ -7969,6 +7973,8 @@ window.CF = window.CF || {};
       this.dest = null;
       this.moving = false;
       this.respawnTimer = 0;
+      this.jumpY = 0; this.vy = 0; this.onGround = true;
+      this.jumpTimer = 0.6 + Math.random() * 1.6;
       this.group.position.set(x, 0, z);
       this.group.rotation.y = this.yaw;
       this.group.updateMatrixWorld(true);
@@ -8011,9 +8017,12 @@ window.CF = window.CF || {};
         const d = Math.hypot(dx, dz);
         if (d > 36) continue;
         const vis = !world.segmentBlocked(this.pos.x, this.pos.z, e.pos.x, e.pos.z, 0);
-        let score = d + (vis ? 0 : 14) + Math.random() * 3;
-        if (e === this.target) score -= 2.5;
+        let score = d + (vis ? 0 : 16) + Math.random() * 3;
+        if (vis) score -= 3;
+        if (e === this.target) score -= 2.0;
         if (e.isBot === false) score -= 1.2;      // 稍微偏好玩家
+        const ehp = e.isBot ? e.hp : (e.hp || 100);
+        if (ehp < 45) score -= 1.5;               // 优先补掉残血目标
         if (score < bestScore) { bestScore = score; best = e; }
       }
       if (best && best !== this.target) {
@@ -8048,9 +8057,31 @@ window.CF = window.CF || {};
         if (this.reloadTimer <= 0) this.ammo = 30;
       }
 
+      // 真实垂直跳跃物理（起跳 / 下落 / 落地）
+      if (!this.onGround || this.jumpY > 0) {
+        this.vy -= 18.5 * dt;
+        this.jumpY += this.vy * dt;
+        if (this.jumpY <= 0) {
+          this.jumpY = 0; this.vy = 0; this.onGround = true;
+        } else {
+          this.onGround = false;
+        }
+      }
+      this.jumpTimer -= dt;
+
+      // 战术换弹：看不见敌人且弹药不足时主动换弹
+      if (!this.cheat && this.reloadTimer <= 0 && this.ammo <= 9) {
+        const tg = this.target;
+        const tgVisible = tg && tg.alive && !game.world.segmentBlocked(this.pos.x, this.pos.z, tg.pos.x, tg.pos.z, 0);
+        if (!tgVisible) {
+          this.reloadTimer = 1.6 + Math.random() * 0.4;
+          this.burstLeft = 0;
+        }
+      }
+
       this.thinkTimer -= dt;
       if (this.thinkTimer <= 0) {
-        this.thinkTimer = 0.28 + Math.random() * 0.22;
+        this.thinkTimer = 0.22 + Math.random() * 0.18;
         this.chooseTarget(game);
       }
       if (this.target && !this.target.alive) this.target = null;
@@ -8067,7 +8098,8 @@ window.CF = window.CF || {};
           const desired = Math.atan2(-dx, -dz);
           this._turn(desired, dt, 8.5);
           const err = Math.abs(wrapAngle(desired - this.yaw));
-          this._combatMove(dt, game, dx / dist, dz / dist, dist);
+          const retreat = this.reloadTimer > 0 || this.hp < 32;
+          this._combatMove(dt, game, dx / dist, dz / dist, dist, retreat);
           if (this.reaction <= 0 && err < 0.2) this._tryShoot(dt, game, t, dist, err);
         } else {
           // 追敌
@@ -8114,6 +8146,18 @@ window.CF = window.CF || {};
         }
       }
 
+      // 跳跃 AI：交战中移动时起跳闪避；外挂机器人高频蹦跳
+      if (this.onGround && this.jumpTimer <= 0) {
+        if (this.cheat && this.moving) {
+          this._doJump();
+        } else if (this.moving && this.target && this.target.alive) {
+          if (Math.random() < 0.72) this._doJump();
+          else this.jumpTimer = 0.45 + Math.random() * 0.6;
+        } else if (!this.target || !this.target.alive) {
+          this.jumpTimer = 0.8 + Math.random() * 1.4;
+        }
+      }
+
       // 动画 + 附近脚步声
       if (this.moving) {
         this.animPhase += dt * (this.cheat ? 13 : 9);
@@ -8130,13 +8174,24 @@ window.CF = window.CF || {};
       this.legL.rotation.x = swing;
       this.legR.rotation.x = -swing;
 
-      // 身体起伏：外挂机器人蹦跳移动（跳跃加速视觉），普通机器人轻微起伏
-      const hop = this.moving ? (this.cheat ? Math.abs(Math.sin(this.animPhase * 1.5)) * 0.26 : Math.abs(Math.sin(this.animPhase)) * 0.028) : 0;
-      this.group.position.set(this.pos.x, hop, this.pos.z);
+      // 身体起伏 + 真实跳跃高度（命中盒随身体一起跳起）
+      const hop = (this.moving && this.onGround) ? (this.cheat ? Math.abs(Math.sin(this.animPhase * 1.5)) * 0.05 : Math.abs(Math.sin(this.animPhase)) * 0.025) : 0;
+      const yOff = this.jumpY + hop;
+      this.group.position.set(this.pos.x, yOff, this.pos.z);
       this.group.rotation.y = this.yaw;
-      if (this.ring) this.ring.position.y = 0.04 - hop;
-      if (this.blob) this.blob.position.y = 0.022 - hop;
+      if (this.ring) this.ring.position.y = 0.04 - yOff;
+      if (this.blob) this.blob.position.y = 0.022 - yOff;
       this.group.updateMatrixWorld(true);
+    }
+
+    _doJump() {
+      if (!this.onGround) return;
+      this.game.botJumpCount = (this.game.botJumpCount || 0) + 1;
+      this.vy = 4.6 + (this.cheat ? 0.7 : 0);
+      this.jumpY = 0.001;
+      this.onGround = false;
+      const jr = this.diff.jump || [2.0, 3.6];
+      this.jumpTimer = jr[0] + Math.random() * (jr[1] - jr[0]);
     }
 
     _turn(desired, dt, rate) {
@@ -8145,31 +8200,37 @@ window.CF = window.CF || {};
       this.yaw += Math.max(-step, Math.min(step, diff));
     }
 
-    _combatMove(dt, game, nx, nz, dist) {
+    _combatMove(dt, game, nx, nz, dist, retreat) {
       const world = game.world;
       this.strafeTimer -= dt;
       if (this.strafeTimer <= 0) {
-        this.strafeTimer = 0.6 + Math.random() * 1.3;
-        this.strafeDir = Math.random() < 0.22 ? 0 : (Math.random() < 0.5 ? -1 : 1);
+        this.strafeTimer = 0.55 + Math.random() * 1.25;
+        this.strafeDir = Math.random() < 0.2 ? 0 : (Math.random() < 0.5 ? -1 : 1);
       }
       let mx = 0, mz = 0;
-      if (dist > 11) { mx += nx; mz += nz; }
-      else if (dist < 4.2) { mx -= nx * 0.9; mz -= nz * 0.9; }
+      if (retreat) {
+        // 换弹 / 残血：后撤拉开距离
+        mx -= nx * 1.1; mz -= nz * 1.1;
+      } else {
+        if (dist > 11) { mx += nx; mz += nz; }
+        else if (dist < 4.2) { mx -= nx * 0.9; mz -= nz * 0.9; }
+      }
       mx += -nz * this.strafeDir * 0.85;
       mz += nx * this.strafeDir * 0.85;
       const len = Math.hypot(mx, mz);
       if (len < 0.01) return;
       mx /= len; mz /= len;
-      const speed = this.speed * 0.86;
+      const speed = this.speed * (this.cheat && !this.onGround ? 1.28 : 0.86);
       const p = { x: this.pos.x, z: this.pos.z };
       world.moveCircle(p, mx * speed * dt, mz * speed * dt, 0.4);
       const moved = Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
       this.pos.x = p.x; this.pos.z = p.z;
       if (moved > 0.0005) this.moving = true;
       if (moved < speed * dt * 0.35) {
-        // 撞墙：换方向
+        // 撞墙：换方向并有机会起跳翻越
         if (this.strafeDir !== 0) this.strafeDir = -this.strafeDir;
         this.strafeTimer = 0.4 + Math.random() * 0.6;
+        if (this.onGround && Math.random() < 0.5) this._doJump();
       }
     }
 
@@ -8194,8 +8255,9 @@ window.CF = window.CF || {};
       const dx = wp.x - this.pos.x, dz = wp.z - this.pos.z;
       const d = Math.hypot(dx, dz);
       if (d < 0.5) { this.pathIdx++; return; }
+      const spd = speed * (this.cheat && !this.onGround ? 1.25 : 1);
       const p = { x: this.pos.x, z: this.pos.z };
-      const step = Math.min(speed * dt, d);
+      const step = Math.min(spd * dt, d);
       const moved = world.moveCircle(p, dx / d * step, dz / d * step, 0.4);
       this.pos.x = p.x; this.pos.z = p.z;
       if (moved) {
@@ -8203,6 +8265,7 @@ window.CF = window.CF || {};
         this._turn(Math.atan2(-dx, -dz), dt, 9);
       } else {
         this.pathTimer = 0; // 卡住立即重算
+        if (this.onGround) this._doJump();
       }
     }
 
@@ -8227,7 +8290,7 @@ window.CF = window.CF || {};
         this.burstPause = this.diff.pause[0] + Math.random() * (this.diff.pause[1] - this.diff.pause[0]);
       }
 
-      const eye = tmpA.set(this.pos.x, 1.42, this.pos.z);
+      const eye = tmpA.set(this.pos.x, 1.42 + this.jumpY * 0.9, this.pos.z);
       // 外挂机器人：锁头（包含玩家实际高度 / 蹲下 / 飞天后的头部位置）
       const ty = this.cheat
         ? (t.isBot ? 1.63 : ((t.y || 0) + 1.62 - (t.crouchAmt || 0) * 0.55))
@@ -8278,7 +8341,7 @@ window.CF = window.CF || {};
       const rightX = Math.cos(this.yaw), rightZ = -Math.sin(this.yaw);
       const muzzle = new THREE.Vector3(
         this.pos.x + fwdX * 0.55 + rightX * 0.24,
-        1.22,
+        1.22 + this.jumpY * 0.9,
         this.pos.z + fwdZ * 0.55 + rightZ * 0.24
       );
       game.effects.flash(muzzle, 0.45);
@@ -8635,6 +8698,7 @@ window.CF = window.CF || {};
       this.scoreboardOpen = false;
       this.clock = 0; this.time = 0;
       this.vmKick = 0; this.vmSwitch = 0; this.vmSwing = 0;
+      this.botJumpCount = 0;
       this.prepareWorld();
 
       const p = this.player;
@@ -8847,7 +8911,7 @@ window.CF = window.CF || {};
             'viewport=' + window.innerWidth + 'x' + window.innerHeight + ' stage=' + this.stageW + 'x' + this.stageH + ' rotated=' + this.rotated,
             'cam=' + this.camera.position.x.toFixed(1) + ',' + this.camera.position.y.toFixed(1) + ',' + this.camera.position.z.toFixed(1) + ' rot=' + this.camera.rotation.x.toFixed(2) + ',' + this.camera.rotation.y.toFixed(2) + ',' + this.camera.rotation.z.toFixed(2) + ' fov=' + this.camera.fov.toFixed(1) + ' weapon=' + this.player.weaponKey + ' slot=' + this.player.slot + ' scoped=' + this.player.scoped + ' reload=' + this.player.reloading + ' sb=' + this.scoreboardOpen,
             'drawcalls=' + info.render.calls + ' tris=' + info.render.triangles + ' glLost=' + gl.isContextLost(),
-            'bots=' + this.bots.length + ' alive=' + this.bots.filter(b => b.alive).length + ' gr=' + this.score.gr + ' bl=' + this.score.bl + ' hp=' + this.player.hp,
+            'bots=' + this.bots.length + ' alive=' + this.bots.filter(b => b.alive).length + ' gr=' + this.score.gr + ' bl=' + this.score.bl + ' hp=' + this.player.hp + ' botJumps=' + (this.botJumpCount || 0) + ' maxJumpY=' + Math.max.apply(null, [0].concat(this.bots.map(b => b.jumpY || 0))).toFixed(2),
             'px_center=' + this.dbgPx + ' px_lo=' + this.dbgPx2,
             'topEl=' + (function(){ const el = document.elementFromPoint(window.innerWidth/2, window.innerHeight/2); return el ? (el.id || el.tagName) + '.' + (el.className || '') : 'none'; })(),
             (this.state === 'menu' ? 'menuH=' + (function(){const m=document.getElementById('menu'); const inner=m.querySelector('.menu-inner'); return m ? (m.scrollHeight + '/' + m.clientHeight + ' inner=' + Math.round(inner.getBoundingClientRect().height)) : '-';})() : ''),
