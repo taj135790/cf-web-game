@@ -755,6 +755,12 @@ body.layout-edit #crosshair { display: none; }
 .gyro-btns { display: flex; gap: 8px; }
 .gyro-btns .btn { flex: 1; padding: 8px 6px; font-size: 12px; letter-spacing: 0; }
 
+/* 画面轻微暗角，提升层次感 */
+#hud::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background: radial-gradient(ellipse at center, transparent 56%, rgba(0, 0, 0, 0.3) 100%);
+}
+
 </style>
 <script>
 window.__errs = [];
@@ -5403,6 +5409,11 @@ CF.DIFFICULTY = {
     key: 'elite', label: '枪王', desc: '枪法精准，善用掩体',
     aimErr: 0.034, reaction: 0.3, dmg: [12, 18], burst: [3, 4],
     fireRate: 0.125, pause: [0.65, 1.15], speed: 3.7, hp: 100
+  },
+  hacker: {
+    key: 'hacker', label: '外挂', desc: '对面也开挂：锁头 / 追踪 / 无限子弹 / 跳跃加速（无飞天、无攻击队友）',
+    aimErr: 0.002, reaction: 0.24, dmg: [5, 8], burst: [2, 3],
+    fireRate: 0.19, pause: [1.0, 1.55], speed: 4.2, hp: 100, cheat: true
   }
 };
 
@@ -7801,6 +7812,7 @@ window.CF = window.CF || {};
       this.sfx = team === 'bl' ? 'ak' : 'm4';
       this.teamDef = CF.TEAMS[team];
       this.diff = CF.DIFFICULTY[game.diffKey] || CF.DIFFICULTY.veteran;
+      this.cheat = !!this.diff.cheat;
 
       this.pos = { x: 0, z: 0 };
       this.yaw = 0;
@@ -7911,14 +7923,24 @@ window.CF = window.CF || {};
       g.add(this.torsoHB);
       g.add(this.headHB);
 
+      // 脚下阴影（提升立体感 / 落地感）
+      const blob = new THREE.Mesh(
+        new THREE.CircleGeometry(0.46, 18),
+        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.33, depthWrite: false })
+      );
+      blob.rotation.x = -Math.PI / 2;
+      blob.position.y = 0.022;
+      g.add(blob);
+      this.blob = blob;
       // 脚下队伍光环
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.38, 0.5, 20),
-        new THREE.MeshBasicMaterial({ color: teamCol, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
+        new THREE.RingGeometry(0.38, 0.5, 22),
+        new THREE.MeshBasicMaterial({ color: teamCol, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false })
       );
       ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.035;
+      ring.position.y = 0.04;
       g.add(ring);
+      this.ring = ring;
 
       // 名字
       g.add(makeNameSprite(this.name, this.teamDef.css));
@@ -7926,6 +7948,8 @@ window.CF = window.CF || {};
 
     /* 在指定位置复活 */
     spawnAt(x, z) {
+      this.cheat = !!this.diff.cheat;
+      this.speed = this.diff.speed;
       this.pos.x = x; this.pos.z = z;
       this.yaw = this.team === 'gr' ? Math.PI / 2 : -Math.PI / 2;
       this.hp = this.maxHp = this.diff.hp;
@@ -8015,7 +8039,11 @@ window.CF = window.CF || {};
       if (this.reaction > 0) this.reaction -= dt;
       if (this.fireTimer > 0) this.fireTimer -= dt;
       if (this.burstPause > 0) this.burstPause -= dt;
-      if (this.reloadTimer > 0) {
+      if (this.cheat) {
+        // 外挂：无限子弹
+        this.ammo = 30;
+        this.reloadTimer = 0;
+      } else if (this.reloadTimer > 0) {
         this.reloadTimer -= dt;
         if (this.reloadTimer <= 0) this.ammo = 30;
       }
@@ -8088,7 +8116,7 @@ window.CF = window.CF || {};
 
       // 动画 + 附近脚步声
       if (this.moving) {
-        this.animPhase += dt * 9;
+        this.animPhase += dt * (this.cheat ? 13 : 9);
         this.stepT = (this.stepT || 0) - dt;
         if (this.stepT <= 0) {
           this.stepT = 0.36 + Math.random() * 0.12;
@@ -8102,8 +8130,12 @@ window.CF = window.CF || {};
       this.legL.rotation.x = swing;
       this.legR.rotation.x = -swing;
 
-      this.group.position.set(this.pos.x, 0, this.pos.z);
+      // 身体起伏：外挂机器人蹦跳移动（跳跃加速视觉），普通机器人轻微起伏
+      const hop = this.moving ? (this.cheat ? Math.abs(Math.sin(this.animPhase * 1.5)) * 0.26 : Math.abs(Math.sin(this.animPhase)) * 0.028) : 0;
+      this.group.position.set(this.pos.x, hop, this.pos.z);
       this.group.rotation.y = this.yaw;
+      if (this.ring) this.ring.position.y = 0.04 - hop;
+      if (this.blob) this.blob.position.y = 0.022 - hop;
       this.group.updateMatrixWorld(true);
     }
 
@@ -8176,7 +8208,7 @@ window.CF = window.CF || {};
 
     _tryShoot(dt, game, t, dist, angleErr) {
       if (this.reloadTimer > 0) return;
-      if (this.ammo <= 0) {
+      if (this.ammo <= 0 && !this.cheat) {
         this.reloadTimer = 2.0 + Math.random() * 0.4;
         this.burstLeft = 0;
         return;
@@ -8188,7 +8220,7 @@ window.CF = window.CF || {};
       }
       if (this.fireTimer > 0) return;
       this.fireTimer = this.diff.fireRate * (0.92 + Math.random() * 0.16);
-      this.ammo--;
+      if (!this.cheat) this.ammo--;
       this.lastFire = game.time || 0;
       this.burstLeft--;
       if (this.burstLeft <= 0) {
@@ -8196,16 +8228,19 @@ window.CF = window.CF || {};
       }
 
       const eye = tmpA.set(this.pos.x, 1.42, this.pos.z);
-      const ty = t.isBot ? 1.16 : (t.crouch ? 1.05 : 1.22);
+      // 外挂机器人：锁头（包含玩家实际高度 / 蹲下 / 飞天后的头部位置）
+      const ty = this.cheat
+        ? (t.isBot ? 1.63 : ((t.y || 0) + 1.62 - (t.crouchAmt || 0) * 0.55))
+        : (t.isBot ? 1.16 : (t.crouch ? 1.05 : 1.22));
       tmpB.set(t.pos.x, ty, t.pos.z).sub(eye);
       const d3 = tmpB.length();
       tmpB.normalize();
       const right = new THREE.Vector3().crossVectors(tmpB, UP).normalize();
       const up2 = new THREE.Vector3().crossVectors(right, tmpB).normalize();
 
-      const spread = this.diff.aimErr * (this.moving ? 1.35 : 1) * (1 + Math.min(angleErr, 1.2) * 0.8);
-      const offA = gauss() * spread * d3;
-      const offB = gauss() * spread * d3;
+      const spread = this.cheat ? 0 : this.diff.aimErr * (this.moving ? 1.35 : 1) * (1 + Math.min(angleErr, 1.2) * 0.8);
+      const offA = spread ? gauss() * spread * d3 : 0;
+      const offB = spread ? gauss() * spread * d3 : 0;
       const aim = new THREE.Vector3(t.pos.x, ty, t.pos.z).addScaledVector(right, offA).addScaledVector(up2, offB);
       const dir = aim.clone().sub(eye);
       const aimDist = dir.length();
@@ -8228,7 +8263,7 @@ window.CF = window.CF || {};
         const off = Math.hypot(offA, offB);
         const radius = t.isBot ? 0.44 : (t.crouch ? 0.34 : 0.45);
         if (off < radius) {
-          const headshot = Math.random() < (this.diff.key === 'elite' ? 0.2 : 0.12);
+          const headshot = this.cheat ? true : (Math.random() < (this.diff.key === 'elite' ? 0.2 : 0.12));
           let dmg = this.diff.dmg[0] + Math.random() * (this.diff.dmg[1] - this.diff.dmg[0]);
           if (headshot) dmg *= 2;
           dmg = Math.round(dmg);
@@ -8337,6 +8372,7 @@ window.CF = window.CF || {};
       this.vmKick = 0;
       this.vmSwitch = 0;
       this.vmSwing = 0;
+      this.camShake = 0;
 
       this.keys = {};
       this.jumpQueued = false;
@@ -8345,7 +8381,7 @@ window.CF = window.CF || {};
 
       this.player = {
         isBot: false, team: 'gr', name: '你',
-        pos: { x: 20, z: 0 }, y: 0, vy: 0, onGround: true,
+        pos: { x: 20, z: 0 }, y: 0, vy: 0, velX: 0, velZ: 0, onGround: true,
         yaw: Math.PI / 2, pitch: 0, hp: 100, alive: true,
         crouchAmt: 0, crouch: false, moving: false,
         slot: 1, weaponKey: 'ak47', scoped: false,
@@ -8398,7 +8434,7 @@ window.CF = window.CF || {};
     /* ================= 渲染器 / 设置 ================= */
     pixelRatioFor(q) {
       const dpr = window.devicePixelRatio || 1;
-      const cap = q === 'high' ? 1.5 : (q === 'medium' ? 1.0 : 0.7);
+      const cap = q === 'high' ? 1.6 : (q === 'medium' ? 1.25 : 0.75);
       return Math.min(dpr, cap);
     }
 
@@ -8496,7 +8532,18 @@ window.CF = window.CF || {};
         const vm = CF.buildGun(key);
         vm.group.visible = false;
         vm.group.renderOrder = 10;
-        vm.group.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false; } });
+        const lit = new Set();
+        vm.group.traverse(o => {
+          if (o.isMesh) {
+            o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false;
+            const m = o.material;
+            if (m && !lit.has(m) && m.emissive && m.color) {
+              lit.add(m);
+              m.emissive.copy(m.color).multiplyScalar(0.16);
+              m.needsUpdate = true;
+            }
+          }
+        });
         this.camera.add(vm.group);
         this.viewmodels[key] = vm;
       }
@@ -8552,6 +8599,8 @@ window.CF = window.CF || {};
       }
       for (const b of this.bots) {
         b.diff = CF.DIFFICULTY[this.diffKey] || CF.DIFFICULTY.veteran;
+        b.cheat = !!b.diff.cheat;
+        b.speed = b.diff.speed;
         b.kills = 0; b.deaths = 0; b.headshots = 0; b.lastFire = -99;
         b.alive = false; b.group.visible = false; b.respawnTimer = 0; b.target = null;
         const sp = this.pickSpawn(b.team, b);
@@ -8595,6 +8644,7 @@ window.CF = window.CF || {};
       p.nextFire = 0; p.switchCooldown = 0; p.bloom = 0;
       p.y = 0; p.vy = 0; p.onGround = true; p.pitch = 0;
       p.stepTimer = 0; p.bobPhase = 0; p.firedThisPress = true;
+      p.velX = 0; p.velZ = 0; this.camShake = 0;
 
       this.createOrResetBots();
 
@@ -8613,7 +8663,12 @@ window.CF = window.CF || {};
       CF.UI.clearKillFeed();
       CF.UI.setScreen('playing');
       const mapTitle = this.world.map.title;
-      CF.UI.notice(this.rotated ? '📱 请横握手机游玩 · ' + mapTitle + ' · 先达 50 击杀获胜' : '团队竞技 · ' + mapTitle + ' — 先达 50 击杀获胜', 2600);
+      const diffInfo = CF.DIFFICULTY[this.diffKey];
+      if (diffInfo && diffInfo.cheat) {
+        CF.UI.notice('⚠️ 外挂模式：对手锁头 / 追踪 / 无限子弹 / 跳跃加速（无飞天、无攻击队友）', 3200);
+      } else {
+        CF.UI.notice(this.rotated ? '📱 请横握手机游玩 · ' + mapTitle + ' · 先达 50 击杀获胜' : '团队竞技 · ' + mapTitle + ' — 先达 50 击杀获胜', 2600);
+      }
       this.sfx.spawn();
       this.lastFrame = performance.now();
       if (!this.touchMode) this.requestLock();
@@ -8726,6 +8781,7 @@ window.CF = window.CF || {};
       p.crouchAmt = 0; p.crouch = false; p.scoped = false;
       p.reloading = false; p.reloadEnd = 0; p.bloom = 0;
       p.nextFire = 0; p.switchCooldown = 0; p.firedThisPress = true;
+      p.velX = 0; p.velZ = 0; this.camShake = 0;
       p.weaponKey = p.slots[1]; p.slot = 1;
       for (const key of Object.values(p.slots)) {
         const w = CF.WEAPONS[key];
@@ -8917,9 +8973,19 @@ window.CF = window.CF || {};
       const wx = -sinY * fwd + cosY * strafe;
       const wz = -cosY * fwd - sinY * strafe;
       p.moving = false;
-      if (Math.hypot(wx, wz) > 0.01) {
+      const wishLen = Math.hypot(wx, wz);
+      const targetVX = wishLen > 0.01 ? wx * speed : 0;
+      const targetVZ = wishLen > 0.01 ? wz * speed : 0;
+      // 平滑加减速：地面跟手，空中保留惯性（空中加速外挂会加快空中响应）
+      const accel = p.onGround
+        ? (wishLen > 0.01 ? 18 : 20)
+        : (wishLen > 0.01 ? (this.airSpeedMul && this.airSpeedMul > 1 ? 12 : 5) : 3);
+      const ak = Math.min(1, dt * accel);
+      p.velX += (targetVX - p.velX) * ak;
+      p.velZ += (targetVZ - p.velZ) * ak;
+      if (Math.hypot(p.velX, p.velZ) > 0.05) {
         const pos2 = { x: p.pos.x, z: p.pos.z };
-        world.moveCircle(pos2, wx * speed * dt, wz * speed * dt, 0.38);
+        world.moveCircle(pos2, p.velX * dt, p.velZ * dt, 0.38);
         if (Math.hypot(pos2.x - p.pos.x, pos2.z - p.pos.z) > 0.0005) p.moving = true;
         p.pos.x = pos2.x; p.pos.z = pos2.z;
       }
@@ -8971,6 +9037,14 @@ window.CF = window.CF || {};
       this.camera.position.set(p.pos.x + bobX * cosY, p.y + eye + bobY, p.pos.z - bobX * sinY);
       this.camera.rotation.set(p.pitch, p.yaw, 0);
       this.camera.rotation.z = p.scoped ? Math.sin(this.clock * 1.3) * 0.004 : 0;
+      // 开火 / 受击镜头轻微抖动
+      if (this.camShake > 0.001) {
+        const sh = this.camShake;
+        this.camera.rotation.x += (Math.random() - 0.5) * 0.014 * sh;
+        this.camera.rotation.y += (Math.random() - 0.5) * 0.014 * sh;
+        this.camera.position.y += (Math.random() - 0.5) * 0.025 * sh;
+        this.camShake = Math.max(0, this.camShake - dt * 5.5);
+      }
 
       /* --- FOV --- */
       const targetFov = p.scoped ? (w.scopeFov || 20) : this.baseFov();
@@ -9116,8 +9190,9 @@ window.CF = window.CF || {};
         eye.z - cosY * 0.62 - sinY * 0.17
       );
       this.effects.tracer(muzzle, end, w.kind === 'sniper' ? 0xfff0c8 : 0xffd27a);
-      this.effects.flash(muzzle, w.key === 'awm' ? 0.55 : (w.key === 'deagle' ? 0.32 : 0.38));
+      this.effects.flash(muzzle, w.key === 'awm' ? 0.66 : (w.key === 'deagle' ? 0.4 : 0.48));
       this.sfx.shot(w.sound, 1);
+      this.camShake = Math.min(1.2, this.camShake + (w.key === 'awm' ? 0.75 : (w.key === 'deagle' ? 0.4 : 0.28)));
 
       /* 后坐力 */
       const rec = p.scoped ? 0.7 : 1;
@@ -9201,7 +9276,7 @@ window.CF = window.CF || {};
       p.reloadEnd = 0;
       p.bloom = 0;
       p.nextFire = 0;
-      p.switchCooldown = silent ? 0 : 0.22;
+      p.switchCooldown = silent ? 0 : 0.16;
       p.firedThisPress = true;
       this.vmKick = 0;
       this.vmSwing = 0;
@@ -9253,6 +9328,7 @@ window.CF = window.CF || {};
       const p = this.player;
       if (!p.alive || p.spawnProtect > 0 || this.state !== 'playing') return;
       p.hp -= dmg;
+      this.camShake = Math.min(1.4, this.camShake + 0.75);
       this.sfx.hurt();
       CF.UI.flashDamage(0.45 + Math.min(0.45, dmg / 60));
       if (attacker) CF.UI.addDamageDir(this.relativeAngleTo(attacker.pos));
@@ -9523,7 +9599,7 @@ window.CF = window.CF || {};
       const p = this.player, w = this.weapon();
       const activeKey = (this.state === 'playing' || this.state === 'paused' || this.state === 'end') ? p.weaponKey : null;
       this.vmKick = Math.max(0, this.vmKick - dt * 7.5);
-      this.vmSwitch = Math.max(0, this.vmSwitch - dt * 4.8);
+      this.vmSwitch = Math.max(0, this.vmSwitch - dt * 6.4);
       this.vmSwing = Math.max(0, this.vmSwing - dt * 4.4);
 
       for (const key of Object.keys(this.viewmodels)) {
@@ -9536,6 +9612,9 @@ window.CF = window.CF || {};
         let px = vm.base.x, py = vm.base.y, pz = vm.base.z;
         let rx = vm.rot.x, ry = vm.rot.y, rz = vm.rot.z;
 
+        // 待机呼吸摆动
+        px += Math.sin(this.clock * 1.1) * 0.0022;
+        py += Math.cos(this.clock * 0.9) * 0.0022;
         if (p.moving && p.onGround) {
           px += Math.cos(p.bobPhase) * 0.007;
           py += Math.abs(Math.sin(p.bobPhase)) * 0.008;
