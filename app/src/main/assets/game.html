@@ -813,7 +813,7 @@ window.addEventListener('unhandledrejection', function (e) {
           <h2><i>01</i> 快速开始</h2>
           <div class="map-select" id="mapSelect"></div>
           <button id="btnStart" class="btn primary big">开始战斗<small>ENTER</small></button>
-          <p class="hint" id="modeHint">💡 单人控制保卫者阵营，与 3 名 AI 队友对抗 4 名潜伏者。</p>
+          <p class="hint" id="modeHint">💡 单人控制保卫者阵营，与 4 名 AI 队友对抗 5 名潜伏者（5v5）。</p>
           <details class="help">
             <summary>操作说明 / 玩法提示</summary>
             <div class="help-body">
@@ -5321,17 +5321,18 @@ CF.MATCH = {
 CF.TEAMS = {
   gr: {
     key: 'gr', name: '保卫者', short: 'GR', color: 0x3b82f6, css: '#4da3ff', dark: 0x1e3a8a,
-    spawns: [[20, -2.5], [21, -0.8], [20, 0.8], [21, 2.5], [19.2, 0]]
+    spawns: [[26, -4], [27, -2], [28, 0], [27, 2], [26, 4], [25, -1.5], [25, 1.5], [28, -3.5]]
   },
   bl: {
     key: 'bl', name: '潜伏者', short: 'BL', color: 0xef4444, css: '#ff5c4d', dark: 0x7f1d1d,
-    spawns: [[-20, -2.5], [-21, -0.8], [-20, 0.8], [-21, 2.5], [-19.2, 0]]
+    spawns: [[-26, -4], [-27, -2], [-28, 0], [-27, 2], [-26, 4], [-25, -1.5], [-25, 1.5], [-28, -3.5]]
   }
 };
 
+/* 5v5：玩家 + 4 名 AI 队友 对抗 5 名敌方 AI */
 CF.ROSTER = {
-  gr: ['刀锋', '猎狐', '白狼'],
-  bl: ['赛斯', '奥摩', '斯沃特', '黑鹰']
+  gr: ['刀锋', '猎狐', '白狼', '灵狐'],
+  bl: ['赛斯', '奥摩', '斯沃特', '黑鹰', '潘多拉']
 };
 
 /* ---------------- 武器 ----------------
@@ -5427,38 +5428,34 @@ CF.MAPS = {
     key: 'ship', title: '运输船', tag: '经典',
     desc: '集装箱货轮甲板 · 经典团队竞技',
     sky: {
-      bg: 0x8ec2ea, fog: 0xa6cdea, fogNear: 40, fogFar: 130,
+      bg: 0x8ec2ea, fog: 0xa6cdea, fogNear: 46, fogFar: 150,
       top: 0x3d7fc7, bottom: 0xd9ecf9,
       hemiSky: 0xdff1ff, hemiGround: 0x7a6a58, sun: 0xfff0d8,
       sunPos: [26, 38, 16], cloud: 0xffffff
     },
-    bounds: { minX: -23, maxX: 23, minZ: -15, maxZ: 15 },
+    bounds: { minX: -32, maxX: 32, minZ: -20, maxZ: 20 },
     boxes: [
       // 船体围墙
-      { x: 0, z: -15.5, w: 48, d: 1, h: 1.25, type: 'wall' },
-      { x: 0, z: 15.5, w: 48, d: 1, h: 1.25, type: 'wall' },
-      { x: -23.5, z: 0, w: 1, d: 32, h: 1.25, type: 'wall' },
-      { x: 23.5, z: 0, w: 1, d: 32, h: 1.25, type: 'wall' },
+      { x: 0, z: -20.5, w: 65, d: 1, h: 1.25, type: 'wall' },
+      { x: 0, z: 20.5, w: 65, d: 1, h: 1.25, type: 'wall' },
+      { x: -32.5, z: 0, w: 1, d: 41, h: 1.25, type: 'wall' },
+      { x: 32.5, z: 0, w: 1, d: 41, h: 1.25, type: 'wall' },
 
-      // 主集装箱（横向）
+      // 原中央区域集装箱（横向）
       { x: -10, z: -8, w: 7, d: 2.4, h: 2.6, type: 'container', color: '#b33a2b', label: 'CF-07' },
       { x: -10, z: 8, w: 7, d: 2.4, h: 2.6, type: 'container', color: '#2a66a8', label: 'CF-12' },
       { x: 10, z: -8, w: 7, d: 2.4, h: 2.6, type: 'container', color: '#2a66a8', label: 'CF-21' },
       { x: 10, z: 8, w: 7, d: 2.4, h: 2.6, type: 'container', color: '#b33a2b', label: 'CF-18' },
-
       // 中央集装箱（纵向）
       { x: -6, z: 0, w: 2.4, d: 7, h: 2.6, type: 'container', color: '#2f7a4f', label: 'CF-33' },
       { x: 6, z: 0, w: 2.4, d: 7, h: 2.6, type: 'container', color: '#c0661f', label: 'CF-45' },
-
       // 侧翼矮集装箱
       { x: -14, z: -12.3, w: 4.2, d: 1.6, h: 1.8, type: 'container', color: '#3a7ca5', label: 'CF-52' },
       { x: 14, z: 12.3, w: 4.2, d: 1.6, h: 1.8, type: 'container', color: '#a33a3a', label: 'CF-60' },
-
       // 中央木箱 + 顶部装饰箱
       { x: 0, z: 0, w: 2.8, d: 2.8, h: 2.0, type: 'crate' },
       { x: 0, z: 0, w: 1.7, d: 1.7, h: 1.0, y: 2.0, type: 'crate', solid: false },
-
-      // 散落掩体木箱
+      // 原散落掩体
       { x: -16, z: 0, w: 1.8, d: 1.8, h: 1.8, type: 'crate' },
       { x: 16, z: 0, w: 1.8, d: 1.8, h: 1.8, type: 'crate' },
       { x: -16.5, z: -8.5, w: 1.8, d: 1.8, h: 1.8, type: 'crate' },
@@ -5466,7 +5463,35 @@ CF.MAPS = {
       { x: -16.5, z: 8.5, w: 1.8, d: 1.8, h: 1.8, type: 'crate' },
       { x: 16.5, z: -8.5, w: 1.8, d: 1.8, h: 1.8, type: 'crate' },
       { x: -13, z: 12.2, w: 2.0, d: 2.0, h: 1.8, type: 'crate' },
-      { x: 13, z: -12.2, w: 2.0, d: 2.0, h: 1.8, type: 'crate' }
+      { x: 13, z: -12.2, w: 2.0, d: 2.0, h: 1.8, type: 'crate' },
+
+      // ===== 扩大区域新增掩体 =====
+      // 南北远侧长集装箱
+      { x: -19, z: -16.2, w: 8, d: 2.4, h: 2.6, type: 'container', color: '#2a66a8', label: 'CF-71' },
+      { x: 19, z: 16.2, w: 8, d: 2.4, h: 2.6, type: 'container', color: '#b33a2b', label: 'CF-80' },
+      { x: 19, z: -16.2, w: 7, d: 2.4, h: 2.6, type: 'container', color: '#2f7a4f', label: 'CF-88' },
+      { x: -19, z: 16.2, w: 7, d: 2.4, h: 2.6, type: 'container', color: '#c0661f', label: 'CF-92' },
+      // 东西侧翼纵向集装箱
+      { x: -26, z: -10, w: 2.4, d: 8, h: 2.6, type: 'container', color: '#b33a2b', label: 'CF-65' },
+      { x: 26, z: 10, w: 2.4, d: 8, h: 2.6, type: 'container', color: '#2a66a8', label: 'CF-66' },
+      { x: -26, z: 10, w: 2.4, d: 6, h: 2.6, type: 'container', color: '#2a66a8', label: 'CF-67' },
+      { x: 26, z: -10, w: 2.4, d: 6, h: 2.6, type: 'container', color: '#b33a2b', label: 'CF-68' },
+      // 中段南北掩体木箱
+      { x: 0, z: -10.5, w: 2.2, d: 2.2, h: 1.7, type: 'crate' },
+      { x: 0, z: 10.5, w: 2.2, d: 2.2, h: 1.7, type: 'crate' },
+      // 侧翼与远端木箱
+      { x: -22, z: -4.5, w: 2.0, d: 2.0, h: 1.8, type: 'crate' },
+      { x: 22, z: 4.5, w: 2.0, d: 2.0, h: 1.8, type: 'crate' },
+      { x: -22, z: 4.5, w: 2.0, d: 2.0, h: 1.8, type: 'crate' },
+      { x: 22, z: -4.5, w: 2.0, d: 2.0, h: 1.8, type: 'crate' },
+      { x: -28.5, z: -16.5, w: 2.2, d: 2.2, h: 1.8, type: 'crate' },
+      { x: 28.5, z: 16.5, w: 2.2, d: 2.2, h: 1.8, type: 'crate' },
+      { x: -28.5, z: 16.5, w: 2.2, d: 2.2, h: 1.8, type: 'crate' },
+      { x: 28.5, z: -16.5, w: 2.2, d: 2.2, h: 1.8, type: 'crate' },
+      { x: -22, z: -14.5, w: 1.8, d: 1.8, h: 1.8, type: 'crate' },
+      { x: 22, z: 14.5, w: 1.8, d: 1.8, h: 1.8, type: 'crate' },
+      { x: -22, z: 14.5, w: 1.8, d: 1.8, h: 1.8, type: 'crate' },
+      { x: 22, z: -14.5, w: 1.8, d: 1.8, h: 1.8, type: 'crate' }
     ]
   },
 
@@ -5474,34 +5499,28 @@ CF.MAPS = {
     key: 'desert', title: '沙漠灰', tag: '新',
     desc: '黄沙古城遗迹 · 中门对枪',
     sky: {
-      bg: 0xe6c48f, fog: 0xe2c796, fogNear: 36, fogFar: 118,
+      bg: 0xe6c48f, fog: 0xe2c796, fogNear: 42, fogFar: 138,
       top: 0x4a86c8, bottom: 0xf5dfb6,
       hemiSky: 0xfff2dc, hemiGround: 0xa08055, sun: 0xffe0b0,
       sunPos: [-22, 36, 20], cloud: 0xfff4e2
     },
-    bounds: { minX: -23, maxX: 23, minZ: -15, maxZ: 15 },
+    bounds: { minX: -32, maxX: 32, minZ: -20, maxZ: 20 },
     boxes: [
       // 古城围墙
-      { x: 0, z: -15.5, w: 48, d: 1, h: 3.2, type: 'wall' },
-      { x: 0, z: 15.5, w: 48, d: 1, h: 3.2, type: 'wall' },
-      { x: -23.5, z: 0, w: 1, d: 32, h: 3.2, type: 'wall' },
-      { x: 23.5, z: 0, w: 1, d: 32, h: 3.2, type: 'wall' },
+      { x: 0, z: -20.5, w: 65, d: 1, h: 3.2, type: 'wall' },
+      { x: 0, z: 20.5, w: 65, d: 1, h: 3.2, type: 'wall' },
+      { x: -32.5, z: 0, w: 1, d: 41, h: 3.2, type: 'wall' },
+      { x: 32.5, z: 0, w: 1, d: 41, h: 3.2, type: 'wall' },
 
-      // 中门双石墙
+      // 原中央区域
       { x: -3.5, z: 0, w: 2, d: 8, h: 3.0, type: 'stone', color: '#c9a36a', label: 'A' },
       { x: 3.5, z: 0, w: 2, d: 8, h: 3.0, type: 'stone', color: '#c9a36a', label: 'A' },
-
-      // 侧翼石墙
       { x: -11, z: -8, w: 5, d: 2.2, h: 2.4, type: 'stone', color: '#b99a68', label: 'B' },
       { x: 11, z: 8, w: 5, d: 2.2, h: 2.4, type: 'stone', color: '#b99a68', label: 'B' },
       { x: -11, z: 8, w: 5, d: 2.2, h: 2.4, type: 'stone', color: '#b99a68', label: 'B' },
       { x: 11, z: -8, w: 5, d: 2.2, h: 2.4, type: 'stone', color: '#b99a68', label: 'B' },
-
-      // 中门掩体木箱
       { x: 0, z: -8.5, w: 2, d: 2, h: 1.7, type: 'crate' },
       { x: 0, z: 8.5, w: 2, d: 2, h: 1.7, type: 'crate' },
-
-      // 散落木箱
       { x: -6.5, z: -11.8, w: 1.8, d: 1.8, h: 1.6, type: 'crate' },
       { x: 6.5, z: 11.8, w: 1.8, d: 1.8, h: 1.6, type: 'crate' },
       { x: -16, z: 0, w: 1.8, d: 1.8, h: 1.6, type: 'crate' },
@@ -5511,7 +5530,35 @@ CF.MAPS = {
       { x: -16, z: 9.5, w: 2, d: 2, h: 1.6, type: 'crate' },
       { x: 16, z: -9.5, w: 2, d: 2, h: 1.6, type: 'crate' },
       { x: -8, z: 12, w: 2.2, d: 2, h: 1.8, type: 'crate' },
-      { x: 8, z: -12, w: 2.2, d: 2, h: 1.8, type: 'crate' }
+      { x: 8, z: -12, w: 2.2, d: 2, h: 1.8, type: 'crate' },
+
+      // ===== 扩大区域新增掩体 =====
+      // 南北远侧长石墙
+      { x: -21, z: -15.5, w: 6, d: 2.2, h: 2.6, type: 'stone', color: '#c9a36a', label: 'C' },
+      { x: 21, z: 15.5, w: 6, d: 2.2, h: 2.6, type: 'stone', color: '#b99a68', label: 'C' },
+      { x: 21, z: -15.5, w: 6, d: 2.2, h: 2.6, type: 'stone', color: '#b99a68', label: 'D' },
+      { x: -21, z: 15.5, w: 6, d: 2.2, h: 2.6, type: 'stone', color: '#c9a36a', label: 'D' },
+      // 东西侧翼纵向石墙
+      { x: -26, z: -9.5, w: 2.2, d: 6, h: 2.8, type: 'stone', color: '#c9a36a', label: 'E' },
+      { x: 26, z: 9.5, w: 2.2, d: 6, h: 2.8, type: 'stone', color: '#b99a68', label: 'E' },
+      { x: -26, z: 9.5, w: 2.2, d: 6, h: 2.8, type: 'stone', color: '#b99a68', label: 'F' },
+      { x: 26, z: -9.5, w: 2.2, d: 6, h: 2.8, type: 'stone', color: '#c9a36a', label: 'F' },
+      // 中段南北木箱
+      { x: 0, z: -13.8, w: 2.2, d: 2.2, h: 1.8, type: 'crate' },
+      { x: 0, z: 13.8, w: 2.2, d: 2.2, h: 1.8, type: 'crate' },
+      // 散落木箱
+      { x: -22, z: -4, w: 2.0, d: 2.0, h: 1.8, type: 'crate' },
+      { x: 22, z: 4, w: 2.0, d: 2.0, h: 1.8, type: 'crate' },
+      { x: -22, z: 4, w: 2.0, d: 2.0, h: 1.8, type: 'crate' },
+      { x: 22, z: -4, w: 2.0, d: 2.0, h: 1.8, type: 'crate' },
+      { x: -28.5, z: -17, w: 2.2, d: 2.2, h: 1.8, type: 'crate' },
+      { x: 28.5, z: 17, w: 2.2, d: 2.2, h: 1.8, type: 'crate' },
+      { x: -28.5, z: 17, w: 2.2, d: 2.2, h: 1.8, type: 'crate' },
+      { x: 28.5, z: -17, w: 2.2, d: 2.2, h: 1.8, type: 'crate' },
+      { x: -13, z: -14, w: 1.8, d: 1.8, h: 1.6, type: 'crate' },
+      { x: 13, z: 14, w: 1.8, d: 1.8, h: 1.6, type: 'crate' },
+      { x: -13, z: 14, w: 1.8, d: 1.8, h: 1.6, type: 'crate' },
+      { x: 13, z: -14, w: 1.8, d: 1.8, h: 1.6, type: 'crate' }
     ]
   }
 };
@@ -6016,10 +6063,11 @@ CF.World = class {
     if (hi) {
       sun.castShadow = true;
       sun.shadow.mapSize.set(2048, 2048);
-      sun.shadow.camera.left = -30;
-      sun.shadow.camera.right = 30;
-      sun.shadow.camera.top = 24;
-      sun.shadow.camera.bottom = -24;
+      const shb = this.bounds || { maxX: 32, maxZ: 20 };
+      sun.shadow.camera.left = -(shb.maxX + 8);
+      sun.shadow.camera.right = shb.maxX + 8;
+      sun.shadow.camera.top = shb.maxZ + 8;
+      sun.shadow.camera.bottom = -(shb.maxZ + 8);
       sun.shadow.camera.near = 1;
       sun.shadow.camera.far = 100;
       sun.shadow.bias = -0.0006;
@@ -6077,6 +6125,9 @@ CF.World = class {
   /* ---------------- 场景背景（船 / 沙漠） ---------------- */
   _buildBackdrop() {
     if (this.mapKey === 'desert') { this._buildDesertBackdrop(); return; }
+    const B = this.bounds;
+    const W = B.maxX - B.minX;
+    const D = B.maxZ - B.minZ;
     // 海面
     const seaMat = new THREE.MeshStandardMaterial({ color: 0x2372a8, roughness: 0.35, metalness: 0.25 });
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), seaMat);
@@ -6087,12 +6138,12 @@ CF.World = class {
 
     // 船体
     const hullMat = new THREE.MeshStandardMaterial({ color: 0x36414d, roughness: 0.8, metalness: 0.3 });
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(48.8, 3.4, 32.8), hullMat);
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(W + 1.6, 3.4, D + 1.6), hullMat);
     hull.position.y = -1.7;
     this.scene.add(hull);
     // 船体红色吃水线
     const stripeMat = new THREE.MeshStandardMaterial({ color: 0x8f2c25, roughness: 0.8 });
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(48.9, 0.45, 32.9), stripeMat);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(W + 1.7, 0.45, D +1.7), stripeMat);
     stripe.position.y = -2.6;
     this.scene.add(stripe);
 
@@ -6136,9 +6187,9 @@ CF.World = class {
           g.beginPath(); g.arc(px + p[0], py + p[1], 5, 0, Math.PI * 2); g.fill();
         }
       }
-    }, 6, 4);
+    }, W / 8, D / 8);
     const floorMat = new THREE.MeshStandardMaterial({ map: deckTex, roughness: 0.82, metalness: 0.25 });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(48, 32), floorMat);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = 0;
     floor.receiveShadow = true;
@@ -6147,7 +6198,7 @@ CF.World = class {
     // 甲板警示线
     const yellowMat = new THREE.MeshStandardMaterial({ color: 0xd9a520, roughness: 0.8 });
     for (const z of [-4.6, 4.6]) {
-      const line = new THREE.Mesh(new THREE.PlaneGeometry(36, 0.1), yellowMat);
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.8, 0.1), yellowMat);
       line.rotation.x = -Math.PI / 2;
       line.position.set(0, 0.011, z);
       this.scene.add(line);
@@ -6167,10 +6218,11 @@ CF.World = class {
       barSpecs.push([cx, 2.25, cz, Math.max(Math.abs(x1 - x0), 0.05), 0.05, Math.max(Math.abs(z1 - z0), 0.05)]);
       barSpecs.push([cx, 1.75, cz, Math.max(Math.abs(x1 - x0), 0.05), 0.05, Math.max(Math.abs(z1 - z0), 0.05)]);
     };
-    addRail(-23.2, -14.9, 23.2, -14.9, 20);
-    addRail(-23.2, 14.9, 23.2, 14.9, 20);
-    addRail(-23.2, -14.9, -23.2, 14.9, 14);
-    addRail(23.2, -14.9, 23.2, 14.9, 14);
+    const rx = B.maxX - 0.3, rz = B.maxZ - 0.9;
+    addRail(-rx, -rz, rx, -rz, 28);
+    addRail(-rx, rz, rx, rz, 28);
+    addRail(-rx, -rz, -rx, rz, 18);
+    addRail(rx, -rz, rx, rz, 18);
     const dummy = new THREE.Object3D();
     const postInst = new THREE.InstancedMesh(postGeo, railMat, postPos.length);
     for (let i = 0; i < postPos.length; i++) {
@@ -6194,46 +6246,49 @@ CF.World = class {
 
     // 远处的货轮剪影
     const farHull = new THREE.Mesh(new THREE.BoxGeometry(34, 5, 9), new THREE.MeshStandardMaterial({ color: 0x5c2f2a, roughness: 0.9 }));
-    farHull.position.set(-34, 0.5, -68);
+    farHull.position.set(-52, 0.5, -92);
     farHull.rotation.y = 0.25;
     this.scene.add(farHull);
     const farDeck = new THREE.Mesh(new THREE.BoxGeometry(8, 6, 7), new THREE.MeshStandardMaterial({ color: 0xdadfe3, roughness: 0.8 }));
-    farDeck.position.set(-26, 5, -68);
+    farDeck.position.set(-44, 5, -92);
     farDeck.rotation.y = 0.25;
     this.scene.add(farDeck);
     const farC1 = new THREE.Mesh(new THREE.BoxGeometry(5, 2.4, 2.4), new THREE.MeshStandardMaterial({ color: 0x2a66a8 }));
-    farC1.position.set(-40, 3.6, -68.5);
+    farC1.position.set(-58, 3.6, -92.5);
     farC1.rotation.y = 0.25;
     this.scene.add(farC1);
     const farC2 = new THREE.Mesh(new THREE.BoxGeometry(5, 2.4, 2.4), new THREE.MeshStandardMaterial({ color: 0xb33a2b }));
-    farC2.position.set(-40, 6.0, -68.5);
+    farC2.position.set(-58, 6.0, -92.5);
     farC2.rotation.y = 0.25;
     this.scene.add(farC2);
 
     // 本船舰桥（东侧外，高于船舷，可见）
     const white = new THREE.MeshStandardMaterial({ color: 0xe8edf0, roughness: 0.75 });
     const bridge = new THREE.Mesh(new THREE.BoxGeometry(6, 7, 9), white);
-    bridge.position.set(29.5, 3.5, -6);
+    bridge.position.set(39.5, 3.5, -6);
     this.scene.add(bridge);
     const bridgeTop = new THREE.Mesh(new THREE.BoxGeometry(4.5, 2, 6), white);
-    bridgeTop.position.set(28.8, 8, -6);
+    bridgeTop.position.set(38.8, 8, -6);
     this.scene.add(bridgeTop);
     const winMat = new THREE.MeshStandardMaterial({ color: 0x1d2b3a, roughness: 0.2, metalness: 0.5 });
     for (let i = 0; i < 4; i++) {
       const win = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 1.2), winMat);
-      win.position.set(26.45, 6.2, -9.3 + i * 2.2);
+      win.position.set(36.45, 6.2, -9.3 + i * 2.2);
       this.scene.add(win);
     }
     const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.9, 3.6, 10), new THREE.MeshStandardMaterial({ color: 0xd9a520, roughness: 0.7 }));
-    funnel.position.set(30.5, 9.8, -3);
+    funnel.position.set(40.5, 9.8, -3);
     this.scene.add(funnel);
     const funnelBand = new THREE.Mesh(new THREE.CylinderGeometry(0.73, 0.76, 0.7, 10), new THREE.MeshStandardMaterial({ color: 0x222831 }));
-    funnelBand.position.set(30.5, 10.9, -3);
+    funnelBand.position.set(40.5, 10.9, -3);
     this.scene.add(funnelBand);
   }
 
   /* ---------------- 沙漠灰背景 ---------------- */
   _buildDesertBackdrop() {
+    const B = this.bounds;
+    const W = B.maxX - B.minX;
+    const D = B.maxZ - B.minZ;
     // 外围黄沙地面
     const sandMat = new THREE.MeshStandardMaterial({ color: 0xd8b478, roughness: 0.95, metalness: 0.02 });
     const sand = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), sandMat);
@@ -6284,8 +6339,8 @@ CF.World = class {
         for (let k = 0; k < 3; k++) { cx += (Math.random() - 0.5) * 50; cy += 18 + Math.random() * 24; g.lineTo(cx, cy); }
         g.stroke();
       }
-    }, 6, 4);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(48, 32), new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.95 }));
+    }, W / 8, D / 8);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.95 }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = 0;
     floor.receiveShadow = true;
@@ -6305,28 +6360,28 @@ CF.World = class {
       this.scene.add(cap);
       return m;
     };
-    building(32, -10, 9, 8, 11);
-    building(31, 12, 7, 5, 8);
-    building(-31, 8, 8, 6.5, 10);
-    building(-30, -12, 6, 4.5, 7);
-    building(2, -28, 16, 6, 6);
-    building(-14, -27, 6, 9, 6);
-    building(2, 29, 14, 5, 6, stoneDark);
+    building(43, -13, 9, 8, 11);
+    building(42, 16, 7, 5, 8);
+    building(-43, 11, 8, 6.5, 10);
+    building(-42, -16, 6, 4.5, 7);
+    building(2, -38, 16, 6, 6);
+    building(-20, -37, 6, 9, 6);
+    building(2, 39, 14, 5, 6, stoneDark);
     // 塔楼 + 拱门
     const tower = new THREE.Mesh(new THREE.BoxGeometry(4, 13, 4), stone);
-    tower.position.set(-13, 6.5, -27.2);
+    tower.position.set(-20, 6.5, -37.2);
     this.scene.add(tower);
     const towerTop = new THREE.Mesh(new THREE.BoxGeometry(5, 0.6, 5), stoneDark);
-    towerTop.position.set(-13, 13.2, -27.2);
+    towerTop.position.set(-20, 13.2, -37.2);
     this.scene.add(towerTop);
     for (let i = 0; i < 3; i++) {
       const win = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.8, 0.1), dark);
-      win.position.set(-13, 9.6, -25.15 + i * 0.01);
+      win.position.set(-20, 9.6, -35.15 + i * 0.01);
       this.scene.add(win);
     }
     // 沙丘
     const duneMat = new THREE.MeshStandardMaterial({ color: 0xdcb97c, roughness: 1 });
-    for (const d of [[-52, -30, 40, 7, 26], [50, 30, 44, 8, 28], [8, -54, 52, 9, 22], [-8, 56, 46, 8, 24]]) {
+    for (const d of [[-66, -40, 44, 7, 28], [64, 40, 46, 8, 28], [8, -70, 56, 9, 24], [-8, 72, 50, 8, 24]]) {
       const dune = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), duneMat);
       dune.scale.set(d[2], d[3], d[4]);
       dune.position.set(d[0], -0.5, d[1]);
@@ -6353,10 +6408,10 @@ CF.World = class {
       g.scale.setScalar(scale);
       this.scene.add(g);
     };
-    palm(27, -15, 1.1);
-    palm(-27, 15, 1.0);
-    palm(28, 4, 0.9);
-    palm(-26, -4, 0.95);
+    palm(36, -18, 1.1);
+    palm(-36, 18, 1.0);
+    palm(37, 6, 0.9);
+    palm(-35, -6, 0.95);
   }
 
   /* ---------------- 地图方块 ---------------- */
@@ -7963,10 +8018,12 @@ window.CF = window.CF || {};
     /* 应用难度：外挂难度只给敌方（潜伏者），己方 AI 队友保持正常强度 */
     _applyDiff(diff) {
       if (!diff) diff = CF.DIFFICULTY.veteran;
+      // 外挂难度的「跳跃加速」对双方 AI 都生效（敌方还有锁头/追踪/无限子弹）
+      this.jumpAccel = !!diff.cheat || !!diff.jumpAccel;
       if (diff.cheat && this.team !== 'bl') {
         this.diff = Object.assign({}, diff, {
-          cheat: false, aimErr: 0.042, reaction: 0.42, dmg: [9, 14], burst: [2, 4],
-          fireRate: 0.145, pause: [0.8, 1.4], speed: 3.4, hp: 100, jump: [1.5, 3.0]
+          cheat: false, jumpAccel: true, aimErr: 0.042, reaction: 0.42, dmg: [9, 14], burst: [2, 4],
+          fireRate: 0.145, pause: [0.8, 1.4], speed: 3.4, hp: 100, jump: [0.45, 0.95]
         });
       } else {
         this.diff = diff;
@@ -8090,6 +8147,7 @@ window.CF = window.CF || {};
           this.jumpY = 0; this.vy = 0; this.onGround = true;
         } else {
           this.onGround = false;
+          if (this.jumpY > (this.maxJumpYSeen || 0)) this.maxJumpYSeen = this.jumpY;
         }
       }
       this.jumpTimer -= dt;
@@ -8112,6 +8170,7 @@ window.CF = window.CF || {};
       if (this.target && !this.target.alive) this.target = null;
 
       this.moving = false;
+      const px0 = this.pos.x, pz0 = this.pos.z;
       const t = this.target;
       const world = game.world;
       if (t && t.alive) {
@@ -8171,10 +8230,16 @@ window.CF = window.CF || {};
         }
       }
 
-      // 跳跃 AI：交战中移动时起跳闪避；外挂机器人高频蹦跳
+      // 记录本帧水平速度（调试 / 验证跳跃加速用）
+      const fspd = dt > 0 ? Math.hypot(this.pos.x - px0, this.pos.z - pz0) / dt : 0;
+      this.frameSpeed = fspd;
+      game.botMaxSpeed = Math.max(game.botMaxSpeed || 0, fspd);
+
+      // 跳跃 AI：外挂难度的双方 AI 都会高频起跳（跳跃加速）；普通 AI 交战移动时偶尔跳
       if (this.onGround && this.jumpTimer <= 0) {
-        if (this.cheat && this.moving) {
-          this._doJump();
+        if (this.jumpAccel) {
+          if (this.moving || (this.target && this.target.alive)) this._doJump();
+          else this.jumpTimer = 0.4 + Math.random() * 0.6;
         } else if (this.moving && this.target && this.target.alive) {
           if (Math.random() < 0.72) this._doJump();
           else this.jumpTimer = 0.45 + Math.random() * 0.6;
@@ -8212,7 +8277,7 @@ window.CF = window.CF || {};
     _doJump() {
       if (!this.onGround) return;
       this.game.botJumpCount = (this.game.botJumpCount || 0) + 1;
-      this.vy = 4.6 + (this.cheat ? 0.7 : 0);
+      this.vy = 4.6 + (this.jumpAccel ? 2.1 : 0); // 跳跃加速：跳得更高、滞空更久
       this.jumpY = 0.001;
       this.onGround = false;
       const jr = this.diff.jump || [2.0, 3.6];
@@ -8245,7 +8310,8 @@ window.CF = window.CF || {};
       const len = Math.hypot(mx, mz);
       if (len < 0.01) return;
       mx /= len; mz /= len;
-      const speed = this.speed * (this.cheat && !this.onGround ? 1.28 : 0.86);
+      const airMul = (!this.onGround && this.jumpAccel) ? 2.05 : 1;
+      const speed = this.speed * 0.86 * airMul;
       const p = { x: this.pos.x, z: this.pos.z };
       world.moveCircle(p, mx * speed * dt, mz * speed * dt, 0.4);
       const moved = Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
@@ -8280,7 +8346,7 @@ window.CF = window.CF || {};
       const dx = wp.x - this.pos.x, dz = wp.z - this.pos.z;
       const d = Math.hypot(dx, dz);
       if (d < 0.5) { this.pathIdx++; return; }
-      const spd = speed * (this.cheat && !this.onGround ? 1.25 : 1);
+      const spd = speed * ((!this.onGround && this.jumpAccel) ? 2.0 : 1);
       const p = { x: this.pos.x, z: this.pos.z };
       const step = Math.min(spd * dt, d);
       const moved = world.moveCircle(p, dx / d * step, dz / d * step, 0.4);
@@ -8722,6 +8788,7 @@ window.CF = window.CF || {};
       this.clock = 0; this.time = 0;
       this.vmKick = 0; this.vmSwitch = 0; this.vmSwing = 0;
       this.botJumpCount = 0;
+      this.botMaxSpeed = 0;
       this.prepareWorld();
 
       const p = this.player;
@@ -8935,7 +9002,7 @@ window.CF = window.CF || {};
             'cam=' + this.camera.position.x.toFixed(1) + ',' + this.camera.position.y.toFixed(1) + ',' + this.camera.position.z.toFixed(1) + ' rot=' + this.camera.rotation.x.toFixed(2) + ',' + this.camera.rotation.y.toFixed(2) + ',' + this.camera.rotation.z.toFixed(2) + ' fov=' + this.camera.fov.toFixed(1) + ' weapon=' + this.player.weaponKey + ' slot=' + this.player.slot + ' scoped=' + this.player.scoped + ' reload=' + this.player.reloading + ' sb=' + this.scoreboardOpen,
             'drawcalls=' + info.render.calls + ' tris=' + info.render.triangles + ' glLost=' + gl.isContextLost(),
             'bots=' + this.bots.length + ' alive=' + this.bots.filter(b => b.alive).length + ' gr=' + this.score.gr + ' bl=' + this.score.bl + ' hp=' + this.player.hp + ' botJumps=' + (this.botJumpCount || 0) + ' maxJumpY=' + Math.max.apply(null, [0].concat(this.bots.map(b => b.jumpY || 0))).toFixed(2),
-            'diffKey=' + this.diffKey + ' diffUI=' + (CF.UI.settings.difficulty) + ' blDiff=' + (function(){ const bb = this.bots.filter(x => x.team === 'bl')[0]; return bb ? bb.diff.key + '/cheat=' + bb.cheat + '/dmg=' + bb.diff.dmg.join('-') : '-'; }).call(this) + ' grDiff=' + (function(){ const gb = this.bots.filter(x => x.team === 'gr')[0]; return gb ? gb.diff.key + '/cheat=' + gb.cheat : '-'; }).call(this),
+            'diffKey=' + this.diffKey + ' blDiff=' + (function(){ const bb = this.bots.filter(x => x.team === 'bl')[0]; return bb ? bb.diff.key + '/cheat=' + bb.cheat + '/jumpAccel=' + bb.jumpAccel + '/jumpY=' + (bb.maxJumpYSeen || 0).toFixed(2) : '-'; }).call(this) + ' grDiff=' + (function(){ const gb = this.bots.filter(x => x.team === 'gr')[0]; return gb ? gb.diff.key + '/cheat=' + gb.cheat + '/jumpAccel=' + gb.jumpAccel + '/jumpY=' + (gb.maxJumpYSeen || 0).toFixed(2) : '-'; }).call(this) + ' botMaxSpd=' + (this.botMaxSpeed || 0).toFixed(1),
             'px_center=' + this.dbgPx + ' px_lo=' + this.dbgPx2,
             'topEl=' + (function(){ const el = document.elementFromPoint(window.innerWidth/2, window.innerHeight/2); return el ? (el.id || el.tagName) + '.' + (el.className || '') : 'none'; })(),
             (this.state === 'menu' ? 'menuH=' + (function(){const m=document.getElementById('menu'); const inner=m.querySelector('.menu-inner'); return m ? (m.scrollHeight + '/' + m.clientHeight + ' inner=' + Math.round(inner.getBoundingClientRect().height)) : '-';})() : ''),
