@@ -7,9 +7,9 @@
 - 引擎：Three.js r187（已内置于包内，无需联网）+ WebAudio 实时合成音效 + A* 寻路 AI
 
 ## 📱 APK（安卓离线安装包）
-- 文件：**`穿越火线.apk`**（约 520 KB，与网页放在同一目录；也可从 GitHub Release 下载）
+- 文件：**`穿越火线.apk`**（约 0.9 MB，与网页放在同一目录；也可从 GitHub Release 下载）
 - GitHub 仓库：https://github.com/taj135790/cf-web-game
-- 直接下载 APK：https://github.com/taj135790/cf-web-game/releases/download/v1.0.0/CFWebGame-v1.0.9.apk
+- 直接下载 APK：https://github.com/taj135790/cf-web-game/releases/download/v1.0.10/CFWebGame-v1.0.10.apk
 - 安装：点开 APK → 允许「安装未知来源应用」即可；启动后可选「原版游戏」或「修改器版」
 - 特性：WebView 离线封装（无网络请求）、强制横屏、全屏沉浸式、隐藏状态栏/导航栏、屏幕常亮；支持陀螺仪、自定义按键布局、触屏多指操作
 - APK 内已内置最新版原版与修改器版（与同目录两个单文件 HTML 内容一致）
@@ -112,6 +112,11 @@ AI 会选敌、沿 A* 网格寻路、在掩体间横移、点射与换弹；队�
 - 模型以 base64 内嵌在 `js/glbmodels.js`（由 `tools/embed-models.mjs` 从 `models/*.glb` 自动生成），离线 file:// 直接可加载
 - 更新模型流程：替换 `models/*.glb` → `node tools/embed-models.mjs` → `node tools/build.mjs` 与 `node tools/build-mod.mjs`
 - **动画**：新增切枪动画（旧枪下压收枪 → 新枪抬起，0.42s，期间不可开火）与**检视动画**（按 F / V 或触屏「检视」按钮：抬枪转到侧面展示 → 翻看另一面 → 收回，约 1.8s，开火/换弹/开镜/切枪会打断检视）
+- **AK-47 换弹动画**（2.4s 多阶段，使用 GLB 中独立的弹匣与枪机节点）：
+  - 0.00–0.18 抬枪倾斜、枪身转向可看到弹匣 → 0.18–0.36 抽出弹匣（略微前摇后下移）→ 0.36–0.48 换新弹匣 → 0.48–0.66 推入弹匣 → 0.66–0.70 到位轻推 → 0.70–0.87 拉枪机上膛 → 0.87–1.00 归位
+  - 同步分阶段音效：拔弹匣（0.24）/ 推弹匣（0.63）/ 拉枪机（0.72）
+  - 换弹/检视/切枪/开火互斥打断，完成后弹匣与枪机自动复位；其他武器保留原有倾斜换弹抬枪动画
+  - 调试：`?reloadtest=1` 自动打空 AK 并换弹，按进度保存 12 帧截图与遥测（`magY` / `boltX` / 屏幕投影 NDC）
 
 ## ✨ 画面与手感优化
 - 新增机器人脚下软阴影、移动起伏（外挂 AI 蹦跳更明显）、更亮的队伍光环
@@ -162,6 +167,7 @@ tools/test-nav.mjs       地图寻路连通性测试（Node 运行）
   - `?shots=1&shotname=xx` 定时把画面保存到 `shots/`（仅配合本地服务）
   - `?weapon=ak47|m4a1|awm`、`?diff=rookie|veteran|elite`、`?map=ship|desert`、`?quality=low|medium|high`、`?control=desktop|touch` 可直接指定初始设置（不写入本地存档）
   - `?inputtest=1` 触屏输入自检（旋转坐标下的视角 / 摇杆 / 开火）
+  - `?reloadtest=1` AK 换弹动画逐帧自检（自动完成一次换弹并把进度帧保存到 `shots/`）
 
 ## 🧩 技术说明
 - 无任何外部网络请求、无外部图片 / 音频资源：贴图全部用 Canvas 程序化绘制，音效全部 WebAudio 实时合成
