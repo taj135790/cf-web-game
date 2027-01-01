@@ -9,7 +9,7 @@
 ## 📱 APK（安卓离线安装包）
 - 文件：**`穿越火线.apk`**（约 520 KB，与网页放在同一目录；也可从 GitHub Release 下载）
 - GitHub 仓库：https://github.com/taj135790/cf-web-game
-- 直接下载 APK：https://github.com/taj135790/cf-web-game/releases/download/v1.0.0/CFWebGame-v1.0.7.apk
+- 直接下载 APK：https://github.com/taj135790/cf-web-game/releases/download/v1.0.0/CFWebGame-v1.0.8.apk
 - 安装：点开 APK → 允许「安装未知来源应用」即可；启动后可选「原版游戏」或「修改器版」
 - 特性：WebView 离线封装（无网络请求）、强制横屏、全屏沉浸式、隐藏状态栏/导航栏、屏幕常亮；支持陀螺仪、自定义按键布局、触屏多指操作
 - APK 内已内置最新版原版与修改器版（与同目录两个单文件 HTML 内容一致）
@@ -62,7 +62,8 @@
 | --- | --- |
 | AK-47 | 全自动，威力大、后坐力高，爆头一枪击杀 |
 | M4A1 | 全自动，射速快、精准稳定，爆头一枪击杀 |
-| AWM | 狙击枪，右键/开镜进入瞄准镜，一枪毙命（按住可移动） |
+| M200 干预（沙黑精致版） | 狙击枪，右键/开镜进入瞄准镜，一枪毙命；使用高精度 OBJ 模型（沙色护木/枪托 + 黑色机匣/瞄准镜） |
+| 巴雷特 M82A1 | 重狙击，单发伤害 150（最高）、开镜视野更窄、后坐力更强；使用高精度 OBJ 模型，专属重炮枪声 |
 | 沙漠之鹰 | 副武器手枪，高伤害，适合近中距离 |
 | 匕首 | 近战武器，挥砍 |
 
@@ -103,6 +104,13 @@ AI 会选敌、沿 A* 网格寻路、在掩体间横移、点射与换弹；队�
 - 修改器版同样支持自定义按键布局、双地图、触屏 / 键鼠操作，其余玩法与原版一致。
 - 调试参数：`?modall=1` 一次开启全部功能，`?mod=esp,lockHead,fly` 开启指定功能。
 
+## 🎯 3D 模型武器（OBJ）
+- 支持把 OBJ 模型直接放进游戏：把 .obj 放到 `models/`，运行 `node tools/embed-models.mjs` 生成内嵌的 `js/objmodels.js`，再重新构建即可（离线 file:// 也能加载）
+- 已内置两把模型狙击枪：
+  - **M200 干预（沙黑精致版）** —— 替代原 AWM，成为主武器栏的狙击枪（内部键名仍为 awm，旧存档兼容）
+  - **巴雷特 M82A1** —— 全新主武器，伤害 150、5/20 子弹、开镜倍率更高、后坐力更强，专属重炮音效
+- 模型按部件名称自动分色（沙色/枪托/护木、黑色金属、镜片、橡胶等），合并为单个顶点色网格（每把枪仅 1 次 draw call），保留原 OBJ 文件在 `models/` 与游戏目录中
+
 ## ✨ 画面与手感优化
 - 新增机器人脚下软阴影、移动起伏（外挂 AI 蹦跳更明显）、更亮的队伍光环
 - 开火 / 受击加入轻微镜头抖动，枪模带待机呼吸晃动与材质提亮
@@ -123,7 +131,10 @@ js/config.js             武器 / 两张地图 / 队伍 / 难度配置
 js/audio.js              WebAudio 合成音效
 js/effects.js            曳光弹、火花、血雾、枪口火光、弹孔
 js/world.js              场景、运输船地图、程序化贴图、碰撞、A* 寻路
-js/guns.js               第一人称武器模型
+js/guns.js               第一人称武器模型（盒子拼搭 + OBJ 分派）
+js/objmodels.js          内嵌的 OBJ 模型数据（自动生成）
+js/objguns.js            OBJ → 顶点色网格解析器 / 枪模构建
+models/                  原始 OBJ 模型文件
 js/bots.js               机器人模型与 AI
 js/ui.js                 大厅 / HUD / 雷达 / 战绩 / 结算 / 自定义按键布局
 js/main.js               对局流程、玩家、射击、输入、主循环
@@ -139,7 +150,7 @@ tools/test-nav.mjs       地图寻路连通性测试（Node 运行）
 ```
 
 ## 🛠️ 开发 / 调试
-- 重新构建单文件：`node tools/build.mjs`；构建修改器版：`node tools/build-mod.mjs`
+- 重新构建单文件：`node tools/build.mjs`；构建修改器版：`node tools/build-mod.mjs`；重新内嵌 OBJ 模型：`node tools/embed-models.mjs`
 - 本地运行：`node tools/serve.mjs . 8765`，浏览器打开 `http://127.0.0.1:8765/`
 - 地图寻路测试：`node tools/test-nav.mjs`
 - 调试参数（可选）：
