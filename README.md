@@ -9,7 +9,7 @@
 ## 📱 APK（安卓离线安装包）
 - 文件：**`穿越火线.apk`**（约 520 KB，与网页放在同一目录；也可从 GitHub Release 下载）
 - GitHub 仓库：https://github.com/taj135790/cf-web-game
-- 直接下载 APK：https://github.com/taj135790/cf-web-game/releases/download/v1.0.0/CFWebGame-v1.0.8.apk
+- 直接下载 APK：https://github.com/taj135790/cf-web-game/releases/download/v1.0.0/CFWebGame-v1.0.9.apk
 - 安装：点开 APK → 允许「安装未知来源应用」即可；启动后可选「原版游戏」或「修改器版」
 - 特性：WebView 离线封装（无网络请求）、强制横屏、全屏沉浸式、隐藏状态栏/导航栏、屏幕常亮；支持陀螺仪、自定义按键布局、触屏多指操作
 - APK 内已内置最新版原版与修改器版（与同目录两个单文件 HTML 内容一致）
@@ -44,7 +44,8 @@
 | 跳跃 | 空格 |
 | 蹲下 | Ctrl / C（按住） |
 | 开火 | 鼠标左键 |
-| 开镜（仅 AWM） | 鼠标右键 |
+| 开镜（M200 / 巴雷特） | 鼠标右键 |
+| 检视武器 | F 或 V |
 | 换弹 | R |
 | 切换武器 | 1 主武器 / 2 沙漠之鹰 / 3 匕首（或滚轮） |
 | 战绩 | 按住 Tab |
@@ -62,8 +63,9 @@
 | --- | --- |
 | AK-47 | 全自动，威力大、后坐力高，爆头一枪击杀 |
 | M4A1 | 全自动，射速快、精准稳定，爆头一枪击杀 |
-| M200 干预（沙黑精致版） | 狙击枪，右键/开镜进入瞄准镜，一枪毙命；使用高精度 OBJ 模型（沙色护木/枪托 + 黑色机匣/瞄准镜） |
-| 巴雷特 M82A1 | 重狙击，单发伤害 150（最高）、开镜视野更窄、后坐力更强；使用高精度 OBJ 模型，专属重炮枪声 |
+| AK-47 | 全自动步枪，威力大；使用 **AK-47-精致版 GLB 高精度模型**（黑色发蓝钢 + 红木护木/枪托，含拉机柄/铭牌/铆钉等细节） |
+| M200 干预（沙黑精致版） | 狙击枪，开镜一枪毙命；使用 **M200 GLB 高精度模型**（沙色陶瓷涂层 + 黑钢 + 蓝色镀膜镜片） |
+| 巴雷特 M82A1 | 重狙击，单发 150、开镜倍率更高、后坐力更强、专属重炮声；使用 **巴雷特 GLB 高精度模型** |
 | 沙漠之鹰 | 副武器手枪，高伤害，适合近中距离 |
 | 匕首 | 近战武器，挥砍 |
 
@@ -104,12 +106,12 @@ AI 会选敌、沿 A* 网格寻路、在掩体间横移、点射与换弹；队�
 - 修改器版同样支持自定义按键布局、双地图、触屏 / 键鼠操作，其余玩法与原版一致。
 - 调试参数：`?modall=1` 一次开启全部功能，`?mod=esp,lockHead,fly` 开启指定功能。
 
-## 🎯 3D 模型武器（OBJ）
-- 支持把 OBJ 模型直接放进游戏：把 .obj 放到 `models/`，运行 `node tools/embed-models.mjs` 生成内嵌的 `js/objmodels.js`，再重新构建即可（离线 file:// 也能加载）
-- 已内置两把模型狙击枪：
-  - **M200 干预（沙黑精致版）** —— 替代原 AWM，成为主武器栏的狙击枪（内部键名仍为 awm，旧存档兼容）
-  - **巴雷特 M82A1** —— 全新主武器，伤害 150、5/20 子弹、开镜倍率更高、后坐力更强，专属重炮音效
-- 模型按部件名称自动分色（沙色/枪托/护木、黑色金属、镜片、橡胶等），合并为单个顶点色网格（每把枪仅 1 次 draw call），保留原 OBJ 文件在 `models/` 与游戏目录中
+## 🎯 3D 模型武器（GLB）
+- 三把主武器全部使用高精度 GLB 模型（AK-47-精致版 / M200-Intervention-沙黑精致版 / 巴雷特M82A1）
+- 内置极简 glTF 2.0 二进制解析器（`js/glbguns.js`）：读取 POSITION + 索引 + PBR 材质颜色（baseColor / metallic / roughness），按材质合并网格、自动剔除展示底座/铭牌/底座脚垫，计算法线并旋转缩放到第一人称视角；无贴图/骨骼/动画依赖
+- 模型以 base64 内嵌在 `js/glbmodels.js`（由 `tools/embed-models.mjs` 从 `models/*.glb` 自动生成），离线 file:// 直接可加载
+- 更新模型流程：替换 `models/*.glb` → `node tools/embed-models.mjs` → `node tools/build.mjs` 与 `node tools/build-mod.mjs`
+- **动画**：新增切枪动画（旧枪下压收枪 → 新枪抬起，0.42s，期间不可开火）与**检视动画**（按 F / V 或触屏「检视」按钮：抬枪转到侧面展示 → 翻看另一面 → 收回，约 1.8s，开火/换弹/开镜/切枪会打断检视）
 
 ## ✨ 画面与手感优化
 - 新增机器人脚下软阴影、移动起伏（外挂 AI 蹦跳更明显）、更亮的队伍光环
@@ -131,10 +133,10 @@ js/config.js             武器 / 两张地图 / 队伍 / 难度配置
 js/audio.js              WebAudio 合成音效
 js/effects.js            曳光弹、火花、血雾、枪口火光、弹孔
 js/world.js              场景、运输船地图、程序化贴图、碰撞、A* 寻路
-js/guns.js               第一人称武器模型（盒子拼搭 + OBJ 分派）
-js/objmodels.js          内嵌的 OBJ 模型数据（自动生成）
-js/objguns.js            OBJ → 顶点色网格解析器 / 枪模构建
-models/                  原始 OBJ 模型文件
+js/guns.js               第一人称武器模型（盒子拼搭 + GLB 分派）
+js/glbmodels.js          内嵌的 GLB 模型数据（base64，自动生成）
+js/glbguns.js            GLB 解析器 / 按材质合并 / 枪模构建
+models/                  原始模型文件（*.glb）
 js/bots.js               机器人模型与 AI
 js/ui.js                 大厅 / HUD / 雷达 / 战绩 / 结算 / 自定义按键布局
 js/main.js               对局流程、玩家、射击、输入、主循环
@@ -150,7 +152,7 @@ tools/test-nav.mjs       地图寻路连通性测试（Node 运行）
 ```
 
 ## 🛠️ 开发 / 调试
-- 重新构建单文件：`node tools/build.mjs`；构建修改器版：`node tools/build-mod.mjs`；重新内嵌 OBJ 模型：`node tools/embed-models.mjs`
+- 重新构建单文件：`node tools/build.mjs`；构建修改器版：`node tools/build-mod.mjs`；重新内嵌 GLB 模型：`node tools/embed-models.mjs`
 - 本地运行：`node tools/serve.mjs . 8765`，浏览器打开 `http://127.0.0.1:8765/`
 - 地图寻路测试：`node tools/test-nav.mjs`
 - 调试参数（可选）：
