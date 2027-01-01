@@ -5739,6 +5739,28 @@ CF.SFX = (function () {
     noise({ f: 1300, q: 1.5, d: 0.08, g: 0.14, delay: 0.25 });
   }
 
+  // AK 换弹分阶段音效：拔弹匣 / 推弹匣 / 拉枪机上膛
+  function reloadOut() {
+    if (!ready(1)) return;
+    noise({ f: 900, type: 'lowpass', d: 0.09, g: 0.3 });
+    noise({ f: 1900, q: 2.4, d: 0.05, g: 0.2, delay: 0.045 });
+  }
+
+  function reloadIn() {
+    if (!ready(1)) return;
+    noise({ f: 1500, q: 2, d: 0.07, g: 0.26 });
+    tone({ f: 240, f2: 120, d: 0.08, type: 'square', g: 0.18 });
+    noise({ f: 2800, q: 3, d: 0.04, g: 0.2, delay: 0.09 });
+  }
+
+  function reloadBolt() {
+    if (!ready(1)) return;
+    noise({ f: 2300, q: 2.2, d: 0.06, g: 0.34 });
+    tone({ f: 420, f2: 220, d: 0.05, type: 'square', g: 0.14 });
+    noise({ f: 1700, q: 2.6, d: 0.07, g: 0.32, delay: 0.105 });
+    tone({ f: 300, f2: 150, d: 0.07, type: 'square', g: 0.16, delay: 0.105 });
+  }
+
   function reloadDone() {
     if (!ready(1)) return;
     noise({ f: 2600, q: 2.5, d: 0.05, g: 0.28 });
@@ -5782,7 +5804,7 @@ CF.SFX = (function () {
 
   return {
     unlock: unlock, setEnabled: setEnabled, shot: shot, hit: hit, kill: kill,
-    hurt: hurt, reload: reload, reloadDone: reloadDone, empty: empty,
+    hurt: hurt, reload: reload, reloadDone: reloadDone, reloadOut: reloadOut, reloadIn: reloadIn, reloadBolt: reloadBolt, empty: empty,
     step: step, ui: ui, spawn: spawn, win: win, lose: lose
   };
 })();
@@ -7788,21 +7810,32 @@ CF.GLB_DATA = {
       return mat;
     });
 
-    // 按材质合并
+    // 节点分组：弹匣（弹匣/弹匣筋/弹匣底板…，不含弹匣卡笋）可独立抽出，
+    // 枪机/拉机柄（不含滑槽）可独立后拉，用于第一人称换弹动画
+    const nodePart = (name) => {
+      const n = name || '';
+      if (skipBase(n)) return 'skip';
+      if (/^弹匣/.test(n) && !/卡笋/.test(n)) return 'mag';
+      if (/(枪机|拉机柄|枪栓)/.test(n) && !/滑槽/.test(n)) return 'bolt';
+      return 'main';
+    };
+    // 按材质 + 部件合并
     const buckets = new Map();
     const sceneNodes = (json.scenes && json.scenes[json.scene || 0] && json.scenes[json.scene || 0].nodes) || json.nodes.map((_, i) => i);
     const visitNode = (ni) => {
       const node = json.nodes[ni];
       if (!node) return;
-      if (node.mesh !== undefined && !skipBase(node.name)) {
+      const part = nodePart(node.name);
+      if (node.mesh !== undefined && part !== 'skip') {
         const mesh = json.meshes[node.mesh];
         for (const prim of mesh.primitives) {
           if (prim.mode !== undefined && prim.mode !== 4) continue;
           const pos = readAccessor(json, buffer, binOffset, prim.attributes.POSITION);
           if (!pos) continue;
           const matIdx = prim.material !== undefined ? prim.material : 0;
-          let bucket = buckets.get(matIdx);
-          if (!bucket) { bucket = { pos: [], idx: [], count: 0 }; buckets.set(matIdx, bucket); }
+          const bkey = part + ':' + matIdx;
+          let bucket = buckets.get(bkey);
+          if (!bucket) { bucket = { pos: [], idx: [], count: 0, part: part, mat: matIdx }; buckets.set(bkey, bucket); }
           const vCount = pos.length / 3;
           const baseVertex = bucket.count;
           for (let i = 0; i < pos.length; i++) bucket.pos.push(pos[i]);
@@ -7822,21 +7855,21 @@ CF.GLB_DATA = {
     for (const n of sceneNodes) visitNode(n);
 
     if (!buckets.size) return null;
-    const meshes = [];
+    const grouped = { main: [], mag: [], bolt: [] };
     const bbox = new THREE.Box3();
-    buckets.forEach(function (bucket, matIdx) {
+    buckets.forEach(function (bucket) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(bucket.pos, 3));
       geo.setIndex(new THREE.BufferAttribute(new Uint32Array(bucket.idx), 1));
       geo.computeVertexNormals();
       geo.computeBoundingBox();
       bbox.union(geo.boundingBox);
-      const mesh = new THREE.Mesh(geo, materials[matIdx] || materials[0] || new THREE.MeshStandardMaterial({ color: 0x222222 }));
+      const mesh = new THREE.Mesh(geo, materials[bucket.mat] || materials[0] || new THREE.MeshStandardMaterial({ color: 0x222222 }));
       mesh.frustumCulled = false;
-      meshes.push(mesh);
+      grouped[bucket.part].push(mesh);
     });
     const center = bbox.getCenter(new THREE.Vector3());
-    const data = { meshes: meshes, center: { x: center.x, y: center.y, z: center.z } };
+    const data = { grouped: grouped, center: { x: center.x, y: center.y, z: center.z } };
     CACHE[key] = data;
     return data;
   }
@@ -7856,7 +7889,17 @@ CF.GLB_DATA = {
     if (!data) return null;
     const s = spec.scale;
     const inner = new THREE.Group();
-    for (const m of data.meshes) inner.add(m);
+    for (const m of data.grouped.main) inner.add(m);
+    const parts = { mag: null, bolt: null };
+    for (const pk of ['mag', 'bolt']) {
+      const arr = data.grouped[pk];
+      if (!arr.length) continue;
+      const pg = new THREE.Group();
+      pg.name = 'part_' + pk;
+      for (const m of arr) pg.add(m);
+      inner.add(pg);
+      parts[pk] = pg;
+    }
     inner.rotation.y = Math.PI / 2; // 枪口 +X → 朝前 -Z
     inner.scale.setScalar(s);
     const rc = { x: data.center.z * s, y: data.center.y * s, z: -data.center.x * s };
@@ -7864,7 +7907,7 @@ CF.GLB_DATA = {
     const group = new THREE.Group();
     group.add(inner);
     group.position.set(base.x, base.y, base.z);
-    return { group: group, base: base, rot: { x: 0, y: 0, z: 0 }, kind: weaponKey, obj: true };
+    return { group: group, base: base, rot: { x: 0, y: 0, z: 0 }, kind: weaponKey, obj: true, parts: parts };
   };
 })();
 
@@ -8785,6 +8828,9 @@ window.CF = window.CF || {};
       if (/[?&]inputtest=1/.test(location.search)) this.startInputTest();
       if (/[?&]layouttest=1/.test(location.search)) this.startLayoutTest();
       if (/[?&]gyrotest=1/.test(location.search)) this.startGyroTest();
+      this.reloadTest = /[?&]reloadtest=1/.test(location.search);
+      this.reloadTestState = null;
+      this.reloadTestLog = '';
 
       window.addEventListener('resize', () => this.onResize());
       window.addEventListener('orientationchange', () => setTimeout(() => this.onResize(), 220));
@@ -8810,6 +8856,7 @@ window.CF = window.CF || {};
       });
       this.loop = this.loop.bind(this);
       requestAnimationFrame(this.loop);
+      if (this.reloadTest) setTimeout(() => { if (this.state === 'menu') this.startMatch(); }, 350);
     }
 
     /* ================= 渲染器 / 设置 ================= */
@@ -9055,6 +9102,32 @@ window.CF = window.CF || {};
       this.sfx.spawn();
       this.lastFrame = performance.now();
       if (!this.touchMode) this.requestLock();
+      if (this.reloadTest) this.beginReloadTest();
+    }
+
+    /* 调试模式（?reloadtest=1）：自动打空 AK 并换弹，按进度截帧到 /__snap */
+    beginReloadTest() {
+      const g = this, p = this.player;
+      this.reloadTestState = {
+        started: false, t0: 0, next: 0, done: false,
+        targets: [0.02, 0.12, 0.24, 0.34, 0.44, 0.56, 0.66, 0.72, 0.78, 0.86, 0.94, 1.0],
+        log: []
+      };
+      p.spawnProtect = 999;
+      setTimeout(() => {
+        if (g.state !== 'playing' || !g.reloadTestState) return;
+        try {
+          const ak = g.viewmodels.ak47;
+          const pt = ak && ak.parts;
+          g.reloadTestState.log.push('parts=' + (pt ? ('mag:' + (pt.mag ? 'Y' : 'N') + ' bolt:' + (pt.bolt ? 'Y' : 'N')) : 'none'));
+          g.player.slots[1] = 'ak47';
+          g.selectWeapon('ak47', 1, true);
+          p.ammo.ak47.mag = 10;
+          g.startReload();
+          g.reloadTestState.started = true;
+          g.reloadTestState.t0 = g.clock;
+        } catch (e) { g.reloadTestState.log.push('err ' + e.message); }
+      }, 900);
     }
 
     restart() { this.startMatch(); }
@@ -9208,6 +9281,38 @@ window.CF = window.CF || {};
             } catch (e) {}
           }
         }
+        // 换弹动画调试：按归一化进度截帧
+        if (this.reloadTest && this.reloadTestState) {
+          const rs = this.reloadTestState, w = this.weapon();
+          if (rs.started && !rs.done && w && w.reload > 0) {
+            const tt = clamp((this.clock - rs.t0) / w.reload, 0, 1);
+            while (rs.next < rs.targets.length && tt >= rs.targets[rs.next]) {
+              const idx = rs.next++;
+              const vm = this.viewmodels.ak47;
+              const mg = vm && vm.parts && vm.parts.mag, bl = vm && vm.parts && vm.parts.bolt;
+              let magNdc = 'N';
+              try {
+                if (mg) {
+                  this.camera.updateMatrixWorld(true);
+                  const c = new THREE.Box3().setFromObject(mg).getCenter(new THREE.Vector3()).project(this.camera);
+                  magNdc = c.x.toFixed(2) + ',' + c.y.toFixed(2);
+                }
+              } catch (e) {}
+              rs.log.push('#' + idx + ' t=' + rs.targets[idx] + ' magY=' + (mg ? mg.position.y.toFixed(3) : 'N') + ' boltX=' + (bl ? bl.position.x.toFixed(3) : 'N') + ' magNdc=' + magNdc);
+              this.reloadTestLog = rs.log.join(' | ');
+              try {
+                const url = this.canvas.toDataURL('image/jpeg', 0.82);
+                fetch('/__snap?name=' + (this.shotName || 'reload') + '_' + idx, { method: 'POST', body: url }).catch(() => {});
+              } catch (e) {}
+            }
+            if (rs.next >= rs.targets.length) {
+              rs.done = true;
+              const akAmmo = this.player.ammo.ak47;
+              rs.log.push('ammo=' + (akAmmo ? akAmmo.mag + '/' + akAmmo.res : '?') + ' reloading=' + this.player.reloading);
+              this.reloadTestLog = rs.log.join(' | ');
+            }
+          }
+        }
         if (this.debug) {
           try {
             const gl = this.renderer.getContext();
@@ -9235,6 +9340,7 @@ window.CF = window.CF || {};
             'bots=' + this.bots.length + ' alive=' + this.bots.filter(b => b.alive).length + ' gr=' + this.score.gr + ' bl=' + this.score.bl + ' hp=' + this.player.hp + ' botJumps=' + (this.botJumpCount || 0) + ' maxJumpY=' + Math.max.apply(null, [0].concat(this.bots.map(b => b.jumpY || 0))).toFixed(2),
             'vm=insp:' + (this.inspecting ? this.inspectT.toFixed(2) : '-') + ' sw:' + (this.vmSwitchFrom ? this.vmSwitchT.toFixed(2) : '-') + ' | diffKey=' + this.diffKey + ' blDiff=' + (function(){ const bb = this.bots.filter(x => x.team === 'bl')[0]; return bb ? bb.diff.key + '/cheat=' + bb.cheat + '/jumpAccel=' + bb.jumpAccel + '/jumpY=' + (bb.maxJumpYSeen || 0).toFixed(2) : '-'; }).call(this) + ' grDiff=' + (function(){ const gb = this.bots.filter(x => x.team === 'gr')[0]; return gb ? gb.diff.key + '/cheat=' + gb.cheat + '/jumpAccel=' + gb.jumpAccel + '/jumpY=' + (gb.maxJumpYSeen || 0).toFixed(2) : '-'; }).call(this) + ' botMaxSpd=' + (this.botMaxSpeed || 0).toFixed(1),
             'px_center=' + this.dbgPx + ' px_lo=' + this.dbgPx2,
+            'reloadAnim=' + (this.reloadTestLog || '-') + ' akParts=' + (function () { const vm = this.viewmodels.ak47; const pt = vm && vm.parts; return pt ? ('mag:' + (pt.mag ? pt.mag.position.y.toFixed(3) : 'N') + ' bolt:' + (pt.bolt ? pt.bolt.position.x.toFixed(3) : 'N')) : 'none'; }).call(this),
             'topEl=' + (function(){ const el = document.elementFromPoint(window.innerWidth/2, window.innerHeight/2); return el ? (el.id || el.tagName) + '.' + (el.className || '') : 'none'; })(),
             (this.state === 'menu' ? 'menuH=' + (function(){const m=document.getElementById('menu'); const inner=m.querySelector('.menu-inner'); return m ? (m.scrollHeight + '/' + m.clientHeight + ' inner=' + Math.round(inner.getBoundingClientRect().height)) : '-';})() : ''),
             'stats=kills:' + this.playerKills + ' deaths:' + this.playerDeaths + ' hs:' + this.playerHeadshots + ' shots:' + this.playerShots + ' hits:' + this.playerHits + ' t:' + this.matchTimer.toFixed(0),
@@ -9257,7 +9363,7 @@ window.CF = window.CF || {};
         return;
       }
       this.updatePlayer(dt);
-      for (const b of this.bots) b.update(dt, this);
+      if (!this.reloadTest) for (const b of this.bots) b.update(dt, this);
 
       this.radarTimer -= dt;
       if (this.radarTimer <= 0) {
@@ -9638,6 +9744,7 @@ window.CF = window.CF || {};
       p.reloadEnd = this.clock + w.reload;
       p.scoped = false;
       this.inspecting = false; this.inspectT = 0;
+      p.akSfx = 0;
       this.sfx.reload();
     }
 
@@ -10008,6 +10115,33 @@ window.CF = window.CF || {};
     }
 
     /* ================= 第一人称模型动画 ================= */
+    // AK-47 多阶段换弹动画（t: 0..1 归一化进度）
+    // 0.00–0.18 抬枪倾斜 → 0.18–0.36 拔出弹匣 → 0.36–0.48 换新弹匣
+    // → 0.48–0.66 推入弹匣 → 0.66–0.70 到位轻推 → 0.70–0.87 拉枪机上膛 → 0.87–1.00 归位
+    akReloadPose(t) {
+      const ss = (a, b) => { const u = clamp((t - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+      const tilt = ss(0, 0.18) * (1 - ss(0.87, 1));
+      const push = Math.sin(Math.PI * clamp((t - 0.64) / 0.08, 0, 1));
+      const pull = ss(0.70, 0.78) * (1 - ss(0.81, 0.88));
+      const kick = Math.sin(Math.PI * clamp((t - 0.80) / 0.07, 0, 1));
+      // 抽匣(0.18–0.36) → 停顿(0.36–0.48) → 插匣(0.48–0.66)
+      const out = ss(0.18, 0.36);
+      const into = ss(0.48, 0.66);
+      const drop = out * (1 - into);
+      const rock = ss(0.18, 0.25) * (1 - ss(0.55, 0.64));
+      const bob = Math.sin(t * Math.PI * 2) * 0.006 * tilt;
+      return {
+        px: -0.050 * tilt,
+        py: 0.060 * tilt + push * 0.010 + kick * 0.012 + bob,
+        pz: -0.030 * tilt + push * 0.012 + kick * 0.02,
+        rx: -0.10 * tilt - push * 0.05 - kick * 0.06,
+        ry: 0.25 * tilt,
+        rz: -0.42 * tilt + push * 0.04,
+        mag: { x: 0.06 * rock * drop, y: -0.20 * drop, z: 0 },
+        bolt: { x: -0.13 * pull }
+      };
+    }
+
     updateViewmodel(dt) {
       if (!this.viewmodels) return;
       const p = this.player, w = this.weapon();
@@ -10028,6 +10162,11 @@ window.CF = window.CF || {};
 
       for (const key of Object.keys(this.viewmodels)) {
         const vm = this.viewmodels[key];
+        // 弹匣 / 枪机等可动部件先复位，再按换弹动画覆盖
+        if (vm.parts) {
+          if (vm.parts.mag) vm.parts.mag.position.set(0, 0, 0);
+          if (vm.parts.bolt) vm.parts.bolt.position.set(0, 0, 0);
+        }
         let visible = false;
         let swOff = null;
         if (activeKey && p.alive && !(p.scoped && w.canScope)) {
@@ -10070,10 +10209,23 @@ window.CF = window.CF || {};
           if (p.reloading && w.reload > 0) {
             const remain = Math.max(0, p.reloadEnd - this.clock);
             const t = clamp(1 - remain / w.reload, 0, 1);
-            const dip = Math.sin(t * Math.PI);
-            py -= dip * 0.18;
-            rx -= dip * 0.9;
-            rz += dip * 0.32;
+            if (vm.kind === 'ak47' && vm.parts && vm.parts.mag) {
+              // AK-47 多阶段换弹动画
+              const a = this.akReloadPose(t);
+              px += a.px; py += a.py; pz += a.pz;
+              rx += a.rx; ry += a.ry; rz += a.rz;
+              vm.parts.mag.position.set(a.mag.x, a.mag.y, a.mag.z);
+              if (vm.parts.bolt) vm.parts.bolt.position.set(a.bolt.x, 0, 0);
+              // 换弹分阶段音效与动画同步
+              if (!(p.akSfx & 1) && t >= 0.24) { p.akSfx |= 1; this.sfx.reloadOut(); }
+              if (!(p.akSfx & 2) && t >= 0.63) { p.akSfx |= 2; this.sfx.reloadIn(); }
+              if (!(p.akSfx & 4) && t >= 0.72) { p.akSfx |= 4; this.sfx.reloadBolt(); }
+            } else {
+              const dip = Math.sin(t * Math.PI);
+              py -= dip * 0.18;
+              rx -= dip * 0.9;
+              rz += dip * 0.32;
+            }
           }
 
           if (w.kind === 'melee' && this.vmSwing > 0) {
