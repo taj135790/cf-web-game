@@ -11,7 +11,7 @@ aapt2 compile --dir app/src/main/res -o build/res.zip
 echo "[2/6] aapt2 link"
 sed 's/<manifest xmlns:android="http:\/\/schemas.android.com\/apk\/res\/android">/<manifest xmlns:android="http:\/\/schemas.android.com\/apk\/res\/android" package="com.cfweb.game">/' app/src/main/AndroidManifest.xml > build/AndroidManifest.xml
 grep -q 'package="com.cfweb.game"' build/AndroidManifest.xml
-aapt2 link -o build/base.apk -I android.jar --manifest build/AndroidManifest.xml -A app/src/main/assets --min-sdk-version 24 --target-sdk-version 34 --version-code 12 --version-name 1.0.11 build/res.zip
+aapt2 link -o build/base.apk -I android.jar --manifest build/AndroidManifest.xml -A app/src/main/assets --min-sdk-version 24 --target-sdk-version 34 --version-code 13 --version-name 1.0.12 build/res.zip
 echo "[3/6] javac"
 "$JAVA_HOME/bin/javac" -source 8 -target 8 -encoding UTF-8 -classpath android.jar -d build/classes app/src/main/java/com/cfweb/game/MainActivity.java
 echo "[4/6] d8"
