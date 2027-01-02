@@ -8798,6 +8798,17 @@ window.CF = window.CF || {};
       this.vmSwing = 0;
       this.camShake = 0;
 
+      /* 修改器版：雅迪 X5 骑乘状态 */
+      this.riding = false;
+      this.rideModel = null;
+      this.rideSpeed = 0;
+      this.rideSteerVis = 0;
+      this.rideHud = null;
+      this.rideHudSpd = null;
+      this.rideEntered = false;
+      this.rideTestState = null;
+      this.rideTestLog = '';
+
       this.keys = {};
       this.jumpQueued = false;
       this.input = { fireDown: false, tapFire: false, dragging: false, dragX: 0, dragY: 0 };
@@ -8831,6 +8842,7 @@ window.CF = window.CF || {};
       this.reloadTest = /[?&]reloadtest=1/.test(location.search);
       this.reloadTestState = null;
       this.reloadTestLog = '';
+      this.rideTest = /[?&]ridetest=1/.test(location.search);
 
       window.addEventListener('resize', () => this.onResize());
       window.addEventListener('orientationchange', () => setTimeout(() => this.onResize(), 220));
@@ -8857,6 +8869,7 @@ window.CF = window.CF || {};
       this.loop = this.loop.bind(this);
       requestAnimationFrame(this.loop);
       if (this.reloadTest) setTimeout(() => { if (this.state === 'menu') this.startMatch(); }, 350);
+      if (this.rideTest) setTimeout(() => { if (this.state === 'menu') this.startMatch(); }, 350);
     }
 
     /* ================= 渲染器 / 设置 ================= */
@@ -9081,6 +9094,17 @@ window.CF = window.CF || {};
       const sp = this.pickSpawn('gr', null);
       p.pos.x = sp[0]; p.pos.z = sp[1]; p.yaw = Math.PI / 2;
 
+      // 修改器骑乘状态重置（若外挂仍开启，首帧会自动重新上车）
+      this.riding = false;
+      this.rideSpeed = 0;
+      this.rideSteerVis = 0;
+      this.rideEntered = false;
+      if (this.rideModel) this.rideModel.root.visible = false;
+      if (this.rideHud) this.rideHud.classList.add('hidden');
+      document.body.classList.remove('riding');
+      this.rideTestState = null;
+      this.rideTestLog = '';
+
       this.clearInputs();
       this.touch.crouch = false;
       this.camera.rotation.set(0, p.yaw, 0);
@@ -9103,6 +9127,145 @@ window.CF = window.CF || {};
       this.lastFrame = performance.now();
       if (!this.touchMode) this.requestLock();
       if (this.reloadTest) this.beginReloadTest();
+      if (this.rideTest) this.beginRideTest();
+    }
+
+    /* ================= 修改器版：雅迪 X5 骑乘 ================= */
+    ensureRideModel() {
+      if (!this.rideModel && typeof CF.buildYadea === 'function') {
+        const m = CF.buildYadea(this);
+        if (m) this.rideModel = m;
+      }
+      return this.rideModel;
+    }
+
+    syncRide() {
+      const want = !!(window.CF_MODS && window.CF_MODS.ride);
+      if (want && !this.riding) {
+        if (this.state === 'playing' && this.player.alive) this.mountBike(true);
+      } else if (!want && this.riding) {
+        this.unmountBike(true);
+      }
+    }
+
+    mountBike(showNotice) {
+      const p = this.player;
+      if (this.state !== 'playing' || !p.alive) return;
+      const m = this.ensureRideModel();
+      if (!m) return;
+      this.riding = true;
+      this.rideSpeed = 0;
+      this.rideSteerVis = 0;
+      document.body.classList.add('riding');
+      p.scoped = false;
+      p.reloading = false; p.reloadEnd = 0; p.akSfx = 0;
+      this.inspecting = false; this.inspectT = 0;
+      p.crouch = false; p.crouchAmt = 0;
+      p.velX = 0; p.velZ = 0;
+      if (CF.UI.el.scopeOverlay) CF.UI.el.scopeOverlay.classList.add('hidden');
+      document.body.classList.remove('scoped');
+      m.root.visible = true;
+      m.lean = 0; m.wheelSpin = 0; m.steerVis = 0;
+      m.root.position.set(p.pos.x, p.y, p.pos.z);
+      m.root.rotation.set(0, p.yaw, 0);
+      if (!this.rideHud) {
+        const el = document.createElement('div');
+        el.id = 'rideHud';
+        el.className = 'hidden';
+        el.innerHTML = '<b>🛵 雅迪 X5</b><span class="spd">0 km/h</span>';
+        (document.getElementById('app') || document.body).appendChild(el);
+        this.rideHud = el;
+        this.rideHudSpd = el.querySelector('.spd');
+      }
+      this.rideHud.classList.remove('hidden');
+      if (this.rideHudSpd) this.rideHudSpd.textContent = '0 km/h';
+      if (showNotice) {
+        if (!this.rideEntered) {
+          this.rideEntered = true;
+          CF.UI.notice('🛵 雅迪 X5 骑行模式 · W/S 油门/刹车 · A/D + 鼠标转向 · Shift 加速 · 空格起跳 · 可照常开枪', 3200);
+        } else {
+          CF.UI.notice('🛵 已上车：雅迪 X5', 1400);
+        }
+      }
+    }
+
+    unmountBike(showNotice) {
+      this.riding = false;
+      this.rideSpeed = 0;
+      this.rideSteerVis = 0;
+      if (this.rideModel) this.rideModel.root.visible = false;
+      if (this.rideHud) this.rideHud.classList.add('hidden');
+      document.body.classList.remove('riding');
+      if (showNotice && this.state === 'playing' && this.player.alive) CF.UI.notice('🛵 已下车，恢复第一人称', 1400);
+    }
+
+    updateRideVisual(dt) {
+      const m = this.rideModel, p = this.player;
+      if (!m || !this.riding) return;
+      const spd = this.rideSpeed;
+      const steer = this.rideSteerVis || 0;
+      m.root.position.set(p.pos.x, p.y, p.pos.z);
+      const leanT = clamp(steer * Math.min(1, Math.abs(spd) / 6), -1, 1) * 0.30;
+      m.lean += (leanT - m.lean) * Math.min(1, dt * 7);
+      m.root.rotation.set(0, p.yaw, m.lean);
+      m.wheelSpin += spd * dt / 0.26;
+      if (m.front) m.front.rotation.x = m.wheelSpin;
+      if (m.rear) m.rear.rotation.x = m.wheelSpin;
+      if (m.rider) m.rider.position.y = (p.onGround && Math.abs(spd) > 1) ? Math.sin(this.clock * 17) * 0.004 : 0;
+      if (this.rideHudSpd) {
+        const kmh = Math.round(Math.abs(spd) * 3.6);
+        const boost = spd > 13 && (this.keys['ShiftLeft'] || this.keys['ShiftRight']);
+        this.rideHudSpd.textContent = kmh + ' km/h' + (boost ? ' · 氮气' : '') + (spd < -0.3 ? ' · 倒车' : '');
+      }
+    }
+
+    /* 调试模式（?ridetest=1）：自动驾驶、转向、下车/上车，配合 shots=1 截帧 */
+    beginRideTest() {
+      if (window.CF_MODS) window.CF_MODS.ride = true;
+      this.rideTestState = { t: 0, phase: 0, log: [] };
+      this.rideTestLog = '';
+    }
+
+    updateRideTest(dt) {
+      const rs = this.rideTestState;
+      if (!rs) return;
+      const p = this.player;
+      rs.t += dt;
+      const t = rs.t;
+      const press = (key, on) => { if (on) this.keys[key] = true; else delete this.keys[key]; };
+      // 调试期间保持出生保护，避免测到一半被外挂机器人击杀
+      if (p.alive) p.spawnProtect = Math.max(p.spawnProtect, 0.6);
+      if (t < 0.3) { /* 等待挂载 */ press('KeyW', false); press('KeyA', false); press('KeyS', false); press('ShiftLeft', false); }
+      else if (t < 1.8) { press('KeyW', true); press('KeyA', false); press('KeyS', false); press('ShiftLeft', false); }
+      else if (t < 2.4) { press('KeyW', true); press('KeyA', true); press('KeyS', false); press('ShiftLeft', false); }
+      else if (t < 3.4) { press('KeyW', true); press('KeyA', false); press('KeyS', false); press('ShiftLeft', false); }
+      else if (t < 3.9) { press('KeyW', true); press('KeyA', false); press('KeyS', false); press('ShiftLeft', true); }
+      else if (t < 4.6) { press('KeyW', true); press('KeyA', false); press('KeyS', false); press('ShiftLeft', false); }
+      else if (t < 5.4) { press('KeyW', false); press('KeyA', false); press('KeyS', true); press('ShiftLeft', false); }
+      else if (t < 6.0) { press('KeyS', false); if (window.CF_MODS) window.CF_MODS.ride = false; }
+      else if (t < 6.9) { if (window.CF_MODS) window.CF_MODS.ride = true; }
+      else { press('KeyW', false); press('KeyA', false); press('KeyS', false); press('ShiftLeft', false); }
+      const marks = [0.45, 1.4, 2.0, 2.35, 3.0, 4.2, 5.0, 5.8, 6.15, 6.6, 7.2];
+      while (rs.phase < marks.length && t >= marks[rs.phase]) {
+        const m = this.rideModel, cam = this.camera;
+        const rec = {
+          mark: marks[rs.phase], riding: this.riding, spd: +(this.rideSpeed || 0).toFixed(2),
+          kmh: Math.round(Math.abs(this.rideSpeed || 0) * 3.6),
+          pos: [+p.pos.x.toFixed(1), +p.pos.z.toFixed(1)], y: +p.y.toFixed(2),
+          cam: [+cam.position.x.toFixed(1), +cam.position.y.toFixed(1), +cam.position.z.toFixed(1)],
+          camYaw: +cam.rotation.y.toFixed(2), yaw: +p.yaw.toFixed(2),
+          vis: m ? m.root.visible : false, wheel: m ? +(m.wheelSpin || 0).toFixed(1) : 0,
+          lean: m ? +(m.lean || 0).toFixed(2) : 0, tris: m ? m.tris : 0,
+          vmVis: Object.keys(this.viewmodels).filter(k => this.viewmodels[k].group.visible).join(',')
+        };
+        rs.log.push(JSON.stringify(rec));
+        this.rideTestLog = rs.log.join(' | ');
+        rs.phase++;
+        try {
+          const url = this.canvas.toDataURL('image/jpeg', 0.85);
+          fetch('/__snap?name=' + (this.shotName || 'ride') + '_m' + rec.mark, { method: 'POST', body: url }).catch(() => {});
+        } catch (e) {}
+      }
     }
 
     /* 调试模式（?reloadtest=1）：自动打空 AK 并换弹，按进度截帧到 /__snap */
@@ -9158,6 +9321,10 @@ window.CF = window.CF || {};
       this.state = 'menu';
       this.clearInputs();
       this.touch.crouch = false;
+      this.riding = false; this.rideSpeed = 0;
+      if (this.rideModel) this.rideModel.root.visible = false;
+      if (this.rideHud) this.rideHud.classList.add('hidden');
+      document.body.classList.remove('riding');
       for (const b of this.bots) { b.alive = false; b.group.visible = false; }
       CF.UI.setScreen('menu');
       this.resetCameraForMenu();
@@ -9238,6 +9405,10 @@ window.CF = window.CF || {};
       p.reloading = false; p.reloadEnd = 0; p.bloom = 0;
       p.nextFire = 0; p.switchCooldown = 0; p.firedThisPress = true;
       p.velX = 0; p.velZ = 0; this.camShake = 0;
+      this.riding = false; this.rideSpeed = 0; this.rideSteerVis = 0;
+      if (this.rideModel) this.rideModel.root.visible = false;
+      if (this.rideHud) this.rideHud.classList.add('hidden');
+      document.body.classList.remove('riding');
       p.weaponKey = p.slots[1]; p.slot = 1;
       for (const key of Object.values(p.slots)) {
         const w = CF.WEAPONS[key];
@@ -9341,6 +9512,7 @@ window.CF = window.CF || {};
             'vm=insp:' + (this.inspecting ? this.inspectT.toFixed(2) : '-') + ' sw:' + (this.vmSwitchFrom ? this.vmSwitchT.toFixed(2) : '-') + ' | diffKey=' + this.diffKey + ' blDiff=' + (function(){ const bb = this.bots.filter(x => x.team === 'bl')[0]; return bb ? bb.diff.key + '/cheat=' + bb.cheat + '/jumpAccel=' + bb.jumpAccel + '/jumpY=' + (bb.maxJumpYSeen || 0).toFixed(2) : '-'; }).call(this) + ' grDiff=' + (function(){ const gb = this.bots.filter(x => x.team === 'gr')[0]; return gb ? gb.diff.key + '/cheat=' + gb.cheat + '/jumpAccel=' + gb.jumpAccel + '/jumpY=' + (gb.maxJumpYSeen || 0).toFixed(2) : '-'; }).call(this) + ' botMaxSpd=' + (this.botMaxSpeed || 0).toFixed(1),
             'px_center=' + this.dbgPx + ' px_lo=' + this.dbgPx2,
             'reloadAnim=' + (this.reloadTestLog || '-') + ' akParts=' + (function () { const vm = this.viewmodels.ak47; const pt = vm && vm.parts; return pt ? ('mag:' + (pt.mag ? pt.mag.position.y.toFixed(3) : 'N') + ' bolt:' + (pt.bolt ? pt.bolt.position.x.toFixed(3) : 'N')) : 'none'; }).call(this),
+            'ride=' + (this.riding ? 'Y' : 'N') + ' rideSpd=' + (this.rideSpeed || 0).toFixed(2) + ' rideTris=' + (this.rideModel ? this.rideModel.tris : 0) + ' rideMod=' + !!(window.CF_MODS && window.CF_MODS.ride) + ' rideLog=' + (this.rideTestLog || '-'),
             'topEl=' + (function(){ const el = document.elementFromPoint(window.innerWidth/2, window.innerHeight/2); return el ? (el.id || el.tagName) + '.' + (el.className || '') : 'none'; })(),
             (this.state === 'menu' ? 'menuH=' + (function(){const m=document.getElementById('menu'); const inner=m.querySelector('.menu-inner'); return m ? (m.scrollHeight + '/' + m.clientHeight + ' inner=' + Math.round(inner.getBoundingClientRect().height)) : '-';})() : ''),
             'stats=kills:' + this.playerKills + ' deaths:' + this.playerDeaths + ' hs:' + this.playerHeadshots + ' shots:' + this.playerShots + ' hits:' + this.playerHits + ' t:' + this.matchTimer.toFixed(0),
@@ -9362,6 +9534,8 @@ window.CF = window.CF || {};
         this.endByTime();
         return;
       }
+      if (this.rideTest) this.updateRideTest(dt);
+      this.syncRide();
       this.updatePlayer(dt);
       if (!this.reloadTest) for (const b of this.bots) b.update(dt, this);
 
@@ -9451,35 +9625,73 @@ window.CF = window.CF || {};
       if (ml > 1) { fwd /= ml; strafe /= ml; }
 
       /* --- 蹲下 --- */
-      const wantCrouch = !!(k['ControlLeft'] || k['ControlRight'] || k['KeyC'] || this.touch.crouch);
+      const wantCrouch = !this.riding && !!(k['ControlLeft'] || k['ControlRight'] || k['KeyC'] || this.touch.crouch);
       p.crouchAmt += ((wantCrouch ? 1 : 0) - p.crouchAmt) * Math.min(1, dt * 12);
       p.crouch = p.crouchAmt > 0.55;
 
       /* --- 移动 --- */
       const running = !!(k['ShiftLeft'] || k['ShiftRight']);
-      let speed = p.crouch ? 2.7 : ((running && fwd > 0.1) ? 6.4 : 5.1);
-      if (p.scoped) speed *= (w.scopedSpeed || 0.6);
-      // 修改器钩子：空中加速（跳跃加速）
-      if (this.airSpeedMul && !p.onGround) speed *= this.airSpeedMul;
       const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
-      const wx = -sinY * fwd + cosY * strafe;
-      const wz = -cosY * fwd - sinY * strafe;
       p.moving = false;
-      const wishLen = Math.hypot(wx, wz);
-      const targetVX = wishLen > 0.01 ? wx * speed : 0;
-      const targetVZ = wishLen > 0.01 ? wz * speed : 0;
-      // 平滑加减速：地面跟手，空中保留惯性（空中加速外挂会加快空中响应）
-      const accel = p.onGround
-        ? (wishLen > 0.01 ? 18 : 20)
-        : (wishLen > 0.01 ? (this.airSpeedMul && this.airSpeedMul > 1 ? 12 : 5) : 3);
-      const ak = Math.min(1, dt * accel);
-      p.velX += (targetVX - p.velX) * ak;
-      p.velZ += (targetVZ - p.velZ) * ak;
-      if (Math.hypot(p.velX, p.velZ) > 0.05) {
-        const pos2 = { x: p.pos.x, z: p.pos.z };
-        world.moveCircle(pos2, p.velX * dt, p.velZ * dt, 0.38);
-        if (Math.hypot(pos2.x - p.pos.x, pos2.z - p.pos.z) > 0.0005) p.moving = true;
-        p.pos.x = pos2.x; p.pos.z = pos2.z;
+      if (this.riding) {
+        /* 修改器版 雅迪 X5 载具：W/S 油门刹车倒车，A/D（或摇杆左右）+ 鼠标转向，Shift 加速 */
+        const throttle = clamp(fwd, -1, 1);
+        const steer = clamp(-strafe, -1, 1); // 左 A / 摇杆左 = 正（左转）
+        const boost = running && throttle > 0.05;
+        const maxF = boost ? 17.5 : 12.5, maxR = 4.6;
+        if (throttle > 0.05) this.rideSpeed += throttle * (boost ? 17 : 10) * dt;
+        else if (throttle < -0.05) this.rideSpeed += throttle * 14 * dt;
+        else this.rideSpeed -= this.rideSpeed * Math.min(1, dt * 1.7);
+        if (!boost && this.rideSpeed > maxF) this.rideSpeed += (maxF - this.rideSpeed) * Math.min(1, dt * 2.4);
+        this.rideSpeed = clamp(this.rideSpeed, -maxR, maxF);
+        if (Math.abs(this.rideSpeed) < 0.04 && Math.abs(throttle) < 0.05) this.rideSpeed = 0;
+        const spdFactor = clamp(Math.abs(this.rideSpeed) / 5.5, 0, 1);
+        const turnRate = 2.35 * (0.35 + 0.65 * spdFactor);
+        const dirSign = this.rideSpeed < -0.3 ? -1 : 1;
+        if (Math.abs(steer) > 0.01) {
+          p.yaw += steer * turnRate * dt * dirSign * (Math.abs(this.rideSpeed) > 0.2 ? 1 : 0.55);
+        }
+        this.rideSteerVis = steer;
+        const s2 = Math.sin(p.yaw), c2 = Math.cos(p.yaw);
+        const moveX = -s2 * this.rideSpeed * dt, moveZ = -c2 * this.rideSpeed * dt;
+        if (Math.abs(this.rideSpeed) > 0.03) {
+          const pos2 = { x: p.pos.x, z: p.pos.z };
+          world.moveCircle(pos2, moveX, moveZ, 0.52);
+          const actual = Math.hypot(pos2.x - p.pos.x, pos2.z - p.pos.z);
+          const intended = Math.hypot(moveX, moveZ);
+          if (intended > 1e-4 && actual < intended * 0.55) {
+            // 撞墙/箱子：快速减速
+            this.rideSpeed *= Math.max(0, 1 - dt * 9);
+            if (Math.abs(this.rideSpeed) < 1.0) this.rideSpeed = 0;
+          }
+          p.pos.x = pos2.x; p.pos.z = pos2.z;
+          if (actual > 0.0005) p.moving = true;
+        }
+        p.velX = 0; p.velZ = 0;
+      } else {
+        this.rideSteerVis = 0;
+        let speed = p.crouch ? 2.7 : ((running && fwd > 0.1) ? 6.4 : 5.1);
+        if (p.scoped) speed *= (w.scopedSpeed || 0.6);
+        // 修改器钩子：空中加速（跳跃加速）
+        if (this.airSpeedMul && !p.onGround) speed *= this.airSpeedMul;
+        const wx = -sinY * fwd + cosY * strafe;
+        const wz = -cosY * fwd - sinY * strafe;
+        const wishLen = Math.hypot(wx, wz);
+        const targetVX = wishLen > 0.01 ? wx * speed : 0;
+        const targetVZ = wishLen > 0.01 ? wz * speed : 0;
+        // 平滑加减速：地面跟手，空中保留惯性（空中加速外挂会加快空中响应）
+        const accel = p.onGround
+          ? (wishLen > 0.01 ? 18 : 20)
+          : (wishLen > 0.01 ? (this.airSpeedMul && this.airSpeedMul > 1 ? 12 : 5) : 3);
+        const ak = Math.min(1, dt * accel);
+        p.velX += (targetVX - p.velX) * ak;
+        p.velZ += (targetVZ - p.velZ) * ak;
+        if (Math.hypot(p.velX, p.velZ) > 0.05) {
+          const pos2 = { x: p.pos.x, z: p.pos.z };
+          world.moveCircle(pos2, p.velX * dt, p.velZ * dt, 0.38);
+          if (Math.hypot(pos2.x - p.pos.x, pos2.z - p.pos.z) > 0.0005) p.moving = true;
+          p.pos.x = pos2.x; p.pos.z = pos2.z;
+        }
       }
 
       /* --- 跳跃与重力 --- */
@@ -9493,9 +9705,10 @@ window.CF = window.CF || {};
       else p.onGround = false;
 
       if (this.playerUpdateHook) this.playerUpdateHook(this, dt);
+      if (this.riding) this.updateRideVisual(dt);
 
       /* --- 脚步与起伏 --- */
-      if (p.moving && p.onGround) {
+      if (p.moving && p.onGround && !this.riding) {
         p.bobPhase += dt * (p.crouch ? 6 : ((running && fwd > 0.1) ? 12.5 : 9.5));
         p.stepTimer -= dt;
         if (p.stepTimer <= 0) {
@@ -9528,13 +9741,49 @@ window.CF = window.CF || {};
       }
 
       /* --- 摄像机 --- */
-      const movingBob = (p.moving && p.onGround) ? 1 : 0;
-      const bobY = movingBob ? Math.sin(p.bobPhase * 2) * 0.022 * (p.crouch ? 0.5 : 1) : 0;
-      const bobX = movingBob ? Math.cos(p.bobPhase) * 0.012 : 0;
-      const eye = 1.68 - p.crouchAmt * 0.55;
-      this.camera.position.set(p.pos.x + bobX * cosY, p.y + eye + bobY, p.pos.z - bobX * sinY);
-      this.camera.rotation.set(p.pitch, p.yaw, 0);
-      this.camera.rotation.z = p.scoped ? Math.sin(this.clock * 1.3) * 0.004 : 0;
+      if (this.riding) {
+        // 第三人称跟随镜头：位于车后上方，被墙体遮挡时自动拉近，且不越出地图边界
+        const sy = sinY, cy = cosY;
+        const dist = 4.3, upOff = 0.75;
+        const ox = p.pos.x, oy = p.y + 1.45, oz = p.pos.z;
+        const tx = sy * dist, tz = cy * dist;
+        const dlen = Math.hypot(tx, upOff, tz);
+        let k = 1;
+        if (this.world && this.world.solids && this.raycaster) {
+          this.raycaster.near = 0.1;
+          this.raycaster.far = dlen;
+          this.raycaster.set(new V3(ox, oy, oz), new V3(tx / dlen, upOff / dlen, tz / dlen));
+          const hits = this.raycaster.intersectObjects(this.world.solids, false);
+          if (hits.length) k = clamp((hits[0].distance - 0.3) / dlen, 0.2, 1);
+        }
+        let cx = ox + sy * dist * k, cz = oz + cy * dist * k;
+        // 边界钳制（外圈墙体可能位于视觉边界之外）：镜头贴墙时沿后方收紧
+        const b = this.world && this.world.bounds;
+        if (b) {
+          const m = 0.55;
+          if (cx < b.minX + m || cx > b.maxX - m || cz < b.minZ + m || cz > b.maxZ - m) {
+            for (let t = 0.9; t >= 0.2; t -= 0.05) {
+              const px2 = ox + sy * dist * k * t, pz2 = oz + cy * dist * k * t;
+              if (px2 >= b.minX + m && px2 <= b.maxX - m && pz2 >= b.minZ + m && pz2 <= b.maxZ - m) {
+                cx = px2; cz = pz2; k *= t; break;
+              }
+            }
+          }
+        }
+        const spd = Math.abs(this.rideSpeed);
+        const vib = (spd > 0.5 && p.onGround) ? Math.sin(this.clock * 33) * 0.012 * Math.min(1, spd / 12) : 0;
+        this.camera.position.set(cx, oy + upOff * k + vib, cz);
+        this.camera.rotation.set(p.pitch, p.yaw, 0);
+        this.camera.rotation.z = -this.rideSteerVis * 0.035 * Math.min(1, spd / 9);
+      } else {
+        const movingBob = (p.moving && p.onGround) ? 1 : 0;
+        const bobY = movingBob ? Math.sin(p.bobPhase * 2) * 0.022 * (p.crouch ? 0.5 : 1) : 0;
+        const bobX = movingBob ? Math.cos(p.bobPhase) * 0.012 : 0;
+        const eye = 1.68 - p.crouchAmt * 0.55;
+        this.camera.position.set(p.pos.x + bobX * cosY, p.y + eye + bobY, p.pos.z - bobX * sinY);
+        this.camera.rotation.set(p.pitch, p.yaw, 0);
+        this.camera.rotation.z = p.scoped ? Math.sin(this.clock * 1.3) * 0.004 : 0;
+      }
       // 开火 / 受击镜头轻微抖动
       if (this.camShake > 0.001) {
         const sh = this.camShake;
@@ -9545,7 +9794,11 @@ window.CF = window.CF || {};
       }
 
       /* --- FOV --- */
-      const targetFov = p.scoped ? (w.scopeFov || 20) : this.baseFov();
+      let targetFov = p.scoped ? (w.scopeFov || 20) : this.baseFov();
+      if (this.riding) {
+        const rs = Math.abs(this.rideSpeed);
+        targetFov = this.baseFov() + (rs > 8 ? 4 : 0) + (rs > 13.5 ? 4 : 0);
+      }
       if (Math.abs(this.camera.fov - targetFov) > 0.05) {
         this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 16);
         if (Math.abs(this.camera.fov - targetFov) < 0.08) this.camera.fov = targetFov;
@@ -9578,7 +9831,7 @@ window.CF = window.CF || {};
         reloading: p.reloading,
         reloadPct: p.reloading && w.reload > 0 ? clamp(1 - (p.reloadEnd - this.clock) / w.reload, 0, 1) : 0,
         slot: w.slot,
-        canScope: !!w.canScope,
+        canScope: !!w.canScope && !this.riding,
         scoped: p.scoped,
         shield: p.alive && p.spawnProtect > 0,
         lockHint: !this.touchMode && !this.pointerLocked && !this.lockWarned && this.state === 'playing',
@@ -9644,7 +9897,7 @@ window.CF = window.CF || {};
       }
 
       const dir = this.shotDirection(spread);
-      const eye = new V3(p.pos.x, this.camera.position.y, p.pos.z);
+      const eye = this.camera.position.clone(); // 第一/第三人称均以准星视线为起点
 
       /* 命中检测：墙体 + 所有存活机器人的命中盒 */
       this.raycaster.set(eye, dir);
@@ -9684,11 +9937,13 @@ window.CF = window.CF || {};
 
       /* 枪口位置与特效 */
       const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
-      const muzzle = new V3(
-        eye.x - sinY * 0.62 + cosY * 0.17,
-        eye.y - 0.14,
-        eye.z - cosY * 0.62 - sinY * 0.17
-      );
+      const muzzle = this.riding
+        ? new V3(p.pos.x - sinY * 0.95 + cosY * 0.28, p.y + 1.05, p.pos.z - cosY * 0.95 - sinY * 0.28)
+        : new V3(
+            eye.x - sinY * 0.62 + cosY * 0.17,
+            eye.y - 0.14,
+            eye.z - cosY * 0.62 - sinY * 0.17
+          );
       this.effects.tracer(muzzle, end, w.kind === 'sniper' ? 0xfff0c8 : 0xffd27a);
       this.effects.flash(muzzle, w.key === 'awm' ? 0.66 : (w.key === 'deagle' ? 0.4 : 0.48));
       this.sfx.shot(w.sound, 1);
@@ -9713,14 +9968,17 @@ window.CF = window.CF || {};
 
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.pitch, p.yaw, 0, 'YXZ'));
       const fwd = new V3(0, 0, -1).applyQuaternion(q);
-      const eye = new V3(p.pos.x, this.camera.position.y, p.pos.z);
+      const eye = this.riding
+        ? new V3(p.pos.x, p.y + 1.15, p.pos.z)
+        : new V3(p.pos.x, this.camera.position.y, p.pos.z);
+      const reach = this.riding ? 3.4 : 2.6;
       let best = null, bestD = 1e9;
       for (const b of this.bots) {
         if (!b.alive || (b.team === p.team && !this.friendlyFire)) continue;
         const chest = new V3(b.pos.x, 1.15, b.pos.z);
         const v = chest.clone().sub(eye);
         const d = v.length();
-        if (d > 2.6) continue;
+        if (d > reach) continue;
         v.normalize();
         if (v.dot(fwd) < 0.5) continue;
         if (this.world.segmentBlocked(p.pos.x, p.pos.z, b.pos.x, b.pos.z, 0)) continue;
@@ -9802,6 +10060,7 @@ window.CF = window.CF || {};
 
     toggleScope() {
       const p = this.player, w = this.weapon();
+      if (this.riding) return;
       if (!p.alive || this.state !== 'playing' || p.switchCooldown > 0) return;
       if (!w.canScope) return;
       p.scoped = !p.scoped;
@@ -9813,6 +10072,7 @@ window.CF = window.CF || {};
     /* 检视武器动画（F / V / 触屏「检视」按钮） */
     startInspect() {
       const p = this.player;
+      if (this.riding) return;
       if (this.state !== 'playing' || !p.alive) return;
       if (this.inspecting || p.reloading || p.scoped || p.switchCooldown > 0) return;
       this.inspecting = true;
@@ -9859,6 +10119,7 @@ window.CF = window.CF || {};
         p.reloading = false; p.scoped = false; p.reloadEnd = 0;
         this.inspecting = false; this.inspectT = 0;
         this.input.fireDown = false;
+        if (this.riding) this.unmountBike(false);
         this.playerDeaths++;
         this.multiKill = 0;
         // 敌方得分
@@ -10148,6 +10409,12 @@ window.CF = window.CF || {};
       const activeKey = (this.state === 'playing' || this.state === 'paused' || this.state === 'end') ? p.weaponKey : null;
       this.vmKick = Math.max(0, this.vmKick - dt * 7.5);
       this.vmSwing = Math.max(0, this.vmSwing - dt * 4.4);
+      if (this.riding) {
+        // 第三人称骑车时隐藏第一人称枪模
+        for (const key of Object.keys(this.viewmodels)) this.viewmodels[key].group.visible = false;
+        this.vmSwitchFrom = null; this.vmSwitchT = 0;
+        return;
+      }
 
       // 切枪动画进度：旧枪下压 45% → 新枪抬起 65%
       let switchPhase = 0;
